@@ -1,8 +1,46 @@
 diff --git a/apps/web/src/components/Sidebar.tsx b/apps/web/src/components/Sidebar.tsx
-index cbe663b0..efa6f812 100644
+index cbe663b0..497dee3d 100644
 --- a/apps/web/src/components/Sidebar.tsx
 +++ b/apps/web/src/components/Sidebar.tsx
-@@ -1064,6 +1064,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -160,6 +160,7 @@ import {
+   useEnvironmentMachines,
+   usePrimaryEnvironmentId,
+ } from "../state/environments";
++import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
+ import {
+   readChildThreadFamily,
+   readThreadShell,
+@@ -168,6 +169,7 @@ import {
+   useProjects,
+   useServerConfigEnvironmentIds,
+   useQuietThreadShells,
++  useThreadShells,
+   readEnvironmentThreadGroupsEnabled,
+ } from "../state/entities";
+ import { usePagePanelRef } from "../state/pagePanel";
+@@ -273,7 +275,11 @@ import {
+   SidebarThreadGroup,
+   useSidebarOutlines,
+ } from "./sidebar/SidebarThreadGroup";
+-import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrome";
++import {
++  SidebarChromeFooter,
++  SidebarChromeHeader,
++  SidebarStatusStrip,
++} from "./sidebar/SidebarChrome";
+ import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
+ import { onNavigationBlocked } from "../lib/navigationBlockers";
+ import { restoreFocusOnThreadReenter } from "../lib/terminalFocus";
+@@ -420,7 +426,7 @@ const EMPTY_THREADS: readonly EnvironmentThreadShell[] = [];
+ const EMPTY_DRAFT_IDS: readonly DraftId[] = [];
+ 
+ const REVEAL_ROW_CLASS_NAME =
+-  "flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground aria-disabled:cursor-default";
++  "flex h-7 w-full cursor-pointer items-center gap-0.5 rounded-md ps-2.5 pe-2 text-left text-xs font-normal text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground aria-disabled:cursor-default";
+ const SETTLED_SHELF_EXPANDED_KEY = "t3code:sidebar:settled-expanded";
+ const SNOOZED_SHELF_EXPANDED_KEY = "t3code:sidebar:snoozed-expanded";
+ const WORKING_SHELF_EXPANDED_KEY = "t3code:sidebar:working-expanded";
+@@ -1064,6 +1070,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
      markThreadUnread,
      archiveThread,
      deleteThread,
@@ -10,7 +48,33 @@ index cbe663b0..efa6f812 100644
    } = useThreadActions();
    const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
      reportFailure: false,
-@@ -1555,7 +1556,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -1544,6 +1551,25 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+       scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
+   });
+ 
++  const allThreadShells = useThreadShells();
++  const runningCountByProjectKey = new Map<string, number>();
++  if (projectFolders !== null) {
++    const projectKeyByMember = new Map<string, string>();
++    for (const folder of projectFolders) {
++      for (const ref of folder.group.memberProjectRefs) {
++        projectKeyByMember.set(`${ref.environmentId}:${ref.projectId}`, folder.group.projectKey);
++      }
++    }
++    for (const shell of allThreadShells) {
++      if (shell.archivedAt !== null) continue;
++      const status = resolveThreadListRowStatus(shell);
++      if (status !== "preparing" && status !== "working") continue;
++      const projectKey = projectKeyByMember.get(`${shell.environmentId}:${shell.projectId}`);
++      if (projectKey !== undefined) {
++        runningCountByProjectKey.set(projectKey, (runningCountByProjectKey.get(projectKey) ?? 0) + 1);
++      }
++    }
++  }
+   const setThreadGroups = useSetThreadGroups();
+   const {
+     outlines,
+@@ -1555,7 +1581,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
    } = useSidebarOutlines({
      sections: [
        ["pinned", pinnedThreads],
@@ -23,7 +87,24 @@ index cbe663b0..efa6f812 100644
        ["working", workingShelfExpanded ? visibleWorkingThreads : []],
        ["snoozed", snoozedShelfExpanded ? visibleSnoozedThreads : []],
        ["settled", settledShelfExpanded ? renderedSettledThreads : []],
-@@ -4126,6 +4131,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -3882,6 +3912,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+               searchHighlight={searchHighlight}
+               onClearSearch={clearThreadSearch}
+             />
++            {!isSearchingThreads ? (
++              <SidebarStatusStrip
++                totalCount={
++                  pinnedThreads.length +
++                  activeThreads.length +
++                  workingThreads.length +
++                  snoozedThreads.length
++                }
++              />
++            ) : null}
+             {scopedProjectGroups.length > 0 && !showEmptyState ? (
+               <div className="mt-1 flex px-2">
+                 <SharedTooltipTrigger
+@@ -4126,6 +4166,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                            }
                            thread={thread}
                            variant={rowVariant}
@@ -31,7 +112,7 @@ index cbe663b0..efa6f812 100644
                            lastInGroup={
                              outline?.collapsed === true || outline?.members.at(-1) === thread
                            }
-@@ -4218,6 +4224,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -4218,6 +4259,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                            onUnpin={attemptUnpin}
                            onAcknowledgeWoke={acknowledgeWoke}
                            onFileDropThreads={handleFileDrop}
@@ -39,7 +120,7 @@ index cbe663b0..efa6f812 100644
                          />
                        );
                      };
-@@ -4240,88 +4247,98 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -4240,88 +4282,98 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                          onFileDropDraft={handleFileDrop}
                        />,
                      ];
@@ -215,7 +296,16 @@ index cbe663b0..efa6f812 100644
                          );
                          continue;
                        }
-@@ -4350,8 +4367,27 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -4342,6 +4394,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+                               group={folder.group}
+                               collapsed={folder.collapsed}
+                               hiddenThreads={folder.hiddenThreads}
++                              totalCount={folder.threads.length + folder.hiddenThreads.length}
++                              runningCount={runningCountByProjectKey.get(folder.group.projectKey) ?? 0}
+                               onDragProject={manualProjectOrder ? setDraggedProjectKey : undefined}
+                               draggedProject={draggedProject}
+                               onDropProject={dropProject}
+@@ -4350,8 +4404,27 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                onContextMenu={handleProjectFolderContextMenu}
                              />,
                            );
@@ -244,6 +334,23 @@ index cbe663b0..efa6f812 100644
                            }
                            if (showMore || folder.canShowLess) {
                              items.push(
+@@ -4368,10 +4441,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+                                   }
+                                   className={REVEAL_ROW_CLASS_NAME}
+                                 >
+-                                  <ChevronDownIcon
+-                                    aria-hidden
+-                                    className={cn("size-4 shrink-0", !showMore && "rotate-180")}
+-                                  />
++                                  <span className="flex size-4 shrink-0 items-center justify-center">
++                                    <ChevronDownIcon
++                                      aria-hidden
++                                      className={cn("size-3", !showMore && "rotate-180")}
++                                    />
++                                  </span>
+                                   {showMore
+                                     ? gt`${plural(
+                                         { count: folder.hiddenThreads.length },
 diff --git a/apps/web/src/components/chat/SideThreadPane.tsx b/apps/web/src/components/chat/SideThreadPane.tsx
 index 54a8f2a1..82daab05 100644
 --- a/apps/web/src/components/chat/SideThreadPane.tsx
@@ -329,10 +436,149 @@ index 54a8f2a1..82daab05 100644
              variant="ghost"
              size="icon-xs"
 diff --git a/apps/web/src/components/sidebar/SidebarChrome.tsx b/apps/web/src/components/sidebar/SidebarChrome.tsx
-index ad171932..80c01294 100644
+index ad171932..35b2e398 100644
 --- a/apps/web/src/components/sidebar/SidebarChrome.tsx
 +++ b/apps/web/src/components/sidebar/SidebarChrome.tsx
-@@ -202,7 +202,7 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
+@@ -11,18 +11,24 @@ import { memo } from "react";
+ import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
+ 
+ import { useAtomValue } from "@effect/atom-react";
++import { scopeThreadRef } from "@t3tools/client-runtime/environment";
++import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
+ import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
+ import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
++import { useThreadRouteTarget } from "../../hooks/useThreadRouteTarget";
+ import { isHomeDraftOpen } from "../../homeDraft";
+ import { shortcutLabelForCommand } from "../../keybindings";
++import { resolveThreadOpenRoute } from "../../lib/sideChatPane";
+ import {
+   navigateHistory,
+   useCanNavigateHistory,
+   type HistoryDirection,
+ } from "../../navigationHistory";
++import { useThreadShells } from "../../state/entities";
+ import { hasMcpFailuresAtom } from "../../state/presentation";
+ import { primaryServerKeybindingsAtom } from "../../state/server";
+ import { useWrappedUnopened } from "../../state/wrappedNotice";
++import { buildThreadRouteParams } from "../../threadRoutes";
+ import { cn } from "../../lib/utils";
+ import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
+ import { T3Wordmark } from "../T3Wordmark";
+@@ -108,6 +114,113 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
+   );
+ });
+ 
++export function SidebarStatusStrip({ totalCount }: { totalCount: number }) {
++  const gt = useGT();
++  const navigate = useNavigate();
++  const route = useThreadRouteTarget();
++  const shells = useThreadShells();
++  const running: Array<(typeof shells)[number]> = [];
++  const needsYou: Array<(typeof shells)[number]> = [];
++  for (const shell of shells) {
++    if (shell.archivedAt !== null) continue;
++    const status = resolveThreadListRowStatus(shell);
++    if (status === "preparing" || status === "working") {
++      running.push(shell);
++    } else if (
++      status === "approval" ||
++      status === "input" ||
++      status === "action" ||
++      status === "request"
++    ) {
++      needsYou.push(shell);
++    }
++  }
++  const currentId = route?.kind === "server" ? route.threadRef.threadId : null;
++  const jumpToNext = (list: ReadonlyArray<(typeof shells)[number]>) => {
++    if (list.length === 0) return;
++    const currentIdx = currentId ? list.findIndex((t) => t.id === currentId) : -1;
++    const next = list[(currentIdx + 1) % list.length]!;
++    const ref = scopeThreadRef(next.environmentId, next.id);
++    void navigate({
++      to: "/$environmentId/$threadId",
++      params: buildThreadRouteParams(resolveThreadOpenRoute(ref, next.source, false)),
++    });
++  };
++  const workingLabel = gt({ context: "thread status" })`Working`;
++  const needsYouLabel = gt`Needs you`;
++  const totalLabel = gt`Threads`;
++  const renderListTooltip = (heading: string, list: ReadonlyArray<(typeof shells)[number]>) =>
++    list.length === 0 ? (
++      <span>{heading}</span>
++    ) : (
++      <span className="flex max-w-60 flex-col gap-1">
++        <span className="font-medium">{heading}</span>
++        {list.slice(0, 6).map((shell) => (
++          <span key={`${shell.environmentId}:${shell.id}`} className="truncate opacity-80">
++            {shell.title}
++          </span>
++        ))}
++        {list.length > 6 ? <span className="opacity-65">+{list.length - 6}</span> : null}
++      </span>
++    );
++
++  return (
++    <div className="am-status-strip mt-1 flex items-center gap-1.5 px-1.5 text-xs tabular-nums">
++      <SharedTooltipTrigger
++        render={
++          <button
++            type="button"
++            onClick={() => jumpToNext(running)}
++            disabled={running.length === 0}
++            aria-label={`${workingLabel}: ${running.length}`}
++            className={cn(
++              "inline-flex h-6 items-center gap-1.5 rounded-full px-2 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
++              running.length > 0
++                ? "am-running-pill-active cursor-pointer"
++                : "am-running-pill-idle cursor-default",
++            )}
++          />
++        }
++        label={renderListTooltip(`${workingLabel}: ${running.length}`, running)}
++        side="bottom"
++      >
++        <span
++          aria-hidden
++          className={cn(
++            "size-1.5 shrink-0 rounded-full",
++            running.length > 0 ? "bg-info-foreground am-pulse-dot" : "bg-muted-foreground/45",
++          )}
++        />
++        <span>
++          {workingLabel} {running.length}
++        </span>
++      </SharedTooltipTrigger>
++      {needsYou.length > 0 ? (
++        <SharedTooltipTrigger
++          render={
++            <button
++              type="button"
++              onClick={() => jumpToNext(needsYou)}
++              aria-label={`${needsYouLabel}: ${needsYou.length}`}
++              className="am-running-pill-needs inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-full px-2 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring"
++            />
++          }
++          label={renderListTooltip(`${needsYouLabel}: ${needsYou.length}`, needsYou)}
++          side="bottom"
++        >
++          <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-warning-foreground" />
++          <span>
++            {needsYouLabel} {needsYou.length}
++          </span>
++        </SharedTooltipTrigger>
++      ) : null}
++      <span className="ml-auto text-xs text-sidebar-muted-foreground">
++        {totalLabel} {totalCount}
++      </span>
++    </div>
++  );
++}
++
+ export function SidebarBrandWidthProbe({
+   isElectron,
+   onWidthChange,
+@@ -202,7 +315,7 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
    );
  }
  
@@ -341,7 +587,7 @@ index ad171932..80c01294 100644
    return (
      <span className="inline-flex min-w-0 items-baseline gap-1 text-sm font-medium tracking-tight">
        <T3Wordmark aria-hidden className="size-3.5 shrink-0 self-center" />
-@@ -210,14 +210,6 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
+@@ -210,14 +323,6 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
          {/* oxlint-disable-next-line t3code/no-untranslated-copy -- build name */}
          {"Agent Map"}
        </span>
@@ -357,13 +603,15 @@ index ad171932..80c01294 100644
    );
  }
 diff --git a/apps/web/src/components/sidebar/SidebarNestedSubagents.tsx b/apps/web/src/components/sidebar/SidebarNestedSubagents.tsx
-index 81ab3cfc..15eff55e 100644
+index 81ab3cfc..ed5c033c 100644
 --- a/apps/web/src/components/sidebar/SidebarNestedSubagents.tsx
 +++ b/apps/web/src/components/sidebar/SidebarNestedSubagents.tsx
-@@ -1,13 +1,15 @@
+@@ -1,13 +1,17 @@
  import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
++import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
  import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 +import { settlePromise } from "@t3tools/client-runtime/state/runtime";
++import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
  import {
    hasUnseenCompletion,
    resolveThreadListRowStatus,
@@ -377,38 +625,44 @@ index 81ab3cfc..15eff55e 100644
  import {
    BotIcon,
    CheckIcon,
-@@ -21,14 +23,18 @@ import {
+@@ -21,14 +25,23 @@ import {
    Undo2Icon,
    UnplugIcon,
  } from "lucide-react";
 -import { useState } from "react";
-+import { useState, type MouseEvent as ReactMouseEvent } from "react";
++import { useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
  
 +import { contextMenuSourceOf } from "~/contextMenuSource";
  import { useLocalStorage, writeLocalStorageValue } from "~/hooks/useLocalStorage";
++import { useNowMinute } from "~/hooks/useNowMinute";
  import { useThreadRouteTarget } from "~/hooks/useThreadRouteTarget";
 +import { configuredHostedAppUrl } from "~/hostedPairing";
 +import { copyThreadReference } from "~/lib/copyThreadReference";
  import { resolveThreadOpenRoute } from "~/lib/sideChatPane";
  import { cn } from "~/lib/utils";
-+import { readLocalApi } from "~/localApi";
- import { selectActiveRightPanelSurface, useRightPanelStore } from "~/rightPanelStore";
+-import { selectActiveRightPanelSurface, useRightPanelStore } from "~/rightPanelStore";
 -import { useChildThreadFamily } from "~/state/entities";
++import { readLocalApi } from "~/localApi";
++import {
++  selectActiveRightPanelSurface,
++  selectThreadRightPanelState,
++  useRightPanelStore,
++} from "~/rightPanelStore";
 +import { readThreadShell, useChildThreadFamily } from "~/state/entities";
  import { useThreadPopout } from "~/threadPopoutStore";
  import { buildThreadRouteParams } from "~/threadRoutes";
  import { useUiStateStore } from "~/uiStateStore";
-@@ -37,6 +43,9 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+@@ -37,6 +50,9 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
  
  /** Settles or un-settles a side chat. Absent while its server cannot. */
  type SetSettled = ((threadRef: ScopedThreadRef, settled: boolean) => void) | undefined;
 +type DeleteSideChat = ((threadRef: ScopedThreadRef) => void) | undefined;
 +type TreeBadgeStatus = "needs-you" | "working" | null;
-+type ScreenLocation = "main" | "beside" | null;
++type ScreenLocation = "main" | "beside" | "beside-inactive" | null;
  
  // ponytail: fixed cap of 3 subagents, like @nathanclark's design; make it a setting if asked.
  const VISIBLE = 3;
-@@ -65,6 +74,44 @@ export function setAllAgentTreesExpanded(expanded: boolean) {
+@@ -65,6 +81,44 @@ export function setAllAgentTreesExpanded(expanded: boolean) {
    );
  }
  
@@ -453,7 +707,7 @@ index 81ab3cfc..15eff55e 100644
  interface ChildNode<T> {
    readonly shell: T;
    readonly children: ReadonlyArray<ChildNode<T>>;
-@@ -136,14 +183,21 @@ function ChildrenToggle(props: {
+@@ -136,14 +190,21 @@ function ChildrenToggle(props: {
    readonly expanded: boolean;
    readonly onToggle: () => void;
    readonly className?: string | undefined;
@@ -476,7 +730,7 @@ index 81ab3cfc..15eff55e 100644
        onClick={(event) => {
          // Inside a session row, a click would also open the session.
          event.stopPropagation();
-@@ -151,10 +205,17 @@ function ChildrenToggle(props: {
+@@ -151,14 +212,54 @@ function ChildrenToggle(props: {
        }}
        className={cn(
          "absolute inset-y-0 start-0 z-20 flex w-4 cursor-pointer items-center rounded-md text-icon-muted outline-none hover:bg-sidebar-row-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
@@ -484,7 +738,11 @@ index 81ab3cfc..15eff55e 100644
          props.className,
        )}
      >
-       <ChevronDownIcon aria-hidden className={cn("size-3", !props.expanded && "-rotate-90")} />
+-      <ChevronDownIcon aria-hidden className={cn("size-3", !props.expanded && "-rotate-90")} />
++      <ChevronDownIcon
++        aria-hidden
++        className={cn("size-3 transition-transform", !props.expanded && "-rotate-90")}
++      />
 +      {!props.expanded && status !== null ? (
 +        <span
 +          aria-hidden
@@ -494,7 +752,41 @@ index 81ab3cfc..15eff55e 100644
      </button>
    );
  }
-@@ -174,6 +235,7 @@ export function SidebarSubagentsToggle({
+ 
++/** Compact count pill shown on a collapsed session row when it holds active side chats or subagents. */
++export function SidebarSubagentsCollapsedBadge({
++  threadRef,
++}: {
++  readonly threadRef: ScopedThreadRef;
++}) {
++  const { isOpen } = useAgentTrees();
++  const nodes = childThreadTree(threadRef.threadId, useChildThreadFamily(threadRef));
++  if (nodes.length === 0) return null;
++  const threadKey = scopedThreadKey(threadRef);
++  if (isOpen(threadKey, nodes)) return null;
++  const meta = summarizeTreeMeta(nodes);
++  if (meta.count === 0) return null;
++  return (
++    <span
++      aria-hidden
++      className={cn(
++        "am-collapsed-count shrink-0 tabular-nums",
++        meta.status === "needs-you"
++          ? "am-collapsed-count-needs"
++          : meta.status === "working"
++            ? "am-collapsed-count-working"
++            : null,
++      )}
++    >
++      {meta.count}
++    </span>
++  );
++}
++
+ /** The chevron on a session row. Sessions without side chats or subagents have none. */
+ export function SidebarSubagentsToggle({
+   threadRef,
+@@ -174,6 +275,7 @@ export function SidebarSubagentsToggle({
    if (nodes.length === 0) return null;
    const threadKey = scopedThreadKey(threadRef);
    const expanded = isOpen(threadKey, nodes);
@@ -502,7 +794,7 @@ index 81ab3cfc..15eff55e 100644
    return (
      <ChildrenToggle
        rowId={threadKey}
-@@ -181,6 +243,8 @@ export function SidebarSubagentsToggle({
+@@ -181,6 +283,8 @@ export function SidebarSubagentsToggle({
        expanded={expanded}
        onToggle={() => setExpanded(threadKey, !expanded)}
        className={className}
@@ -511,7 +803,7 @@ index 81ab3cfc..15eff55e 100644
      />
    );
  }
-@@ -192,9 +256,11 @@ export function SidebarSubagentsToggle({
+@@ -192,9 +296,11 @@ export function SidebarSubagentsToggle({
  export function SidebarNestedSubagents({
    threadRef,
    onSetSettled,
@@ -523,7 +815,7 @@ index 81ab3cfc..15eff55e 100644
  }) {
    const { isOpen } = useAgentTrees();
    const nodes = childThreadTree(threadRef.threadId, useChildThreadFamily(threadRef));
-@@ -207,6 +273,7 @@ export function SidebarNestedSubagents({
+@@ -207,6 +313,7 @@ export function SidebarNestedSubagents({
        parentRow={threadKey}
        inSettled={false}
        onSetSettled={onSetSettled}
@@ -531,7 +823,7 @@ index 81ab3cfc..15eff55e 100644
      />
    );
  }
-@@ -220,9 +287,17 @@ interface ChildListProps {
+@@ -220,9 +327,17 @@ interface ChildListProps {
    /** The user already opened the settled row above, so nothing here hides again. */
    readonly inSettled: boolean;
    readonly onSetSettled: SetSettled;
@@ -550,7 +842,7 @@ index 81ab3cfc..15eff55e 100644
    const gt = useGT();
    const { isChosen } = useAgentTrees();
    const [settledOpen, setSettledOpen] = useState(false);
-@@ -231,13 +306,14 @@ function ChildList({ nodes, ownerKey, parentRow, inSettled, onSetSettled }: Chil
+@@ -231,13 +346,14 @@ function ChildList({ nodes, ownerKey, parentRow, inSettled, onSetSettled }: Chil
    const sideChats = current.filter((node) => node.shell.lineage.sideChat === true).length;
    const settledRow = `${parentRow}:settled`;
    return (
@@ -566,7 +858,7 @@ index 81ab3cfc..15eff55e 100644
        />
        {settled.length > 0 ? (
          <li>
-@@ -255,13 +331,14 @@ function ChildList({ nodes, ownerKey, parentRow, inSettled, onSetSettled }: Chil
+@@ -255,13 +371,14 @@ function ChildList({ nodes, ownerKey, parentRow, inSettled, onSetSettled }: Chil
              <span>{gt`${{ count: settled.length }} settled`}</span>
            </button>
            {settledOpen ? (
@@ -582,7 +874,7 @@ index 81ab3cfc..15eff55e 100644
                />
              </ul>
            ) : null}
-@@ -278,6 +355,7 @@ function ChildRows(props: {
+@@ -278,6 +395,7 @@ function ChildRows(props: {
    readonly parentRow: string;
    readonly inSettled: boolean;
    readonly onSetSettled: SetSettled;
@@ -590,7 +882,7 @@ index 81ab3cfc..15eff55e 100644
  }) {
    const gt = useGT();
    const [extra, setExtra] = useState(0);
-@@ -285,13 +363,19 @@ function ChildRows(props: {
+@@ -285,13 +403,19 @@ function ChildRows(props: {
    const hidden = props.nodes.length - shown.length;
    return (
      <>
@@ -611,26 +903,49 @@ index 81ab3cfc..15eff55e 100644
          />
        ))}
        {hidden > 0 ? (
-@@ -311,8 +395,8 @@ function ChildRows(props: {
+@@ -311,56 +435,160 @@ function ChildRows(props: {
    );
  }
  
 -/** Whether the thread is on screen: as the main chat, or in the tab open beside it. */
 -function useIsThreadOnScreen(ref: ScopedThreadRef): boolean {
-+/** Where the thread is on screen: in the main pane, beside it in the right panel, or not open. */
++/** Where the thread is on screen: in the main pane, active in the right panel, open as a background tab, or closed. */
 +function useThreadScreenLocation(ref: ScopedThreadRef): ScreenLocation {
    const route = useThreadRouteTarget();
    const mainRef = route?.kind === "server" ? route.threadRef : null;
    // A chat in its own window leaves no side conversation in this one.
-@@ -321,46 +405,119 @@ function useIsThreadOnScreen(ref: ScopedThreadRef): boolean {
-     const surface = selectActiveRightPanelSurface(state.byThreadKey, mainRef);
-     return surface?.kind === "thread" && surface.threadId === ref.threadId;
+   const poppedOut = useThreadPopout(mainRef) !== undefined;
+-  const besideMain = useRightPanelStore((state) => {
+-    const surface = selectActiveRightPanelSurface(state.byThreadKey, mainRef);
+-    return surface?.kind === "thread" && surface.threadId === ref.threadId;
++  const besideState = useRightPanelStore((state) => {
++    const active = selectActiveRightPanelSurface(state.byThreadKey, mainRef);
++    if (active?.kind === "thread" && active.threadId === ref.threadId) return "beside" as const;
++    const panel = selectThreadRightPanelState(state.byThreadKey, mainRef);
++    if (
++      panel.isOpen &&
++      panel.surfaces.some((surface) => surface.kind === "thread" && surface.threadId === ref.threadId)
++    ) {
++      return "beside-inactive" as const;
++    }
++    return null;
    });
 -  if (mainRef?.environmentId !== ref.environmentId) return false;
 -  return mainRef.threadId === ref.threadId || (besideMain && !poppedOut);
 +  if (mainRef?.environmentId !== ref.environmentId) return null;
 +  if (mainRef.threadId === ref.threadId) return "main";
-+  return besideMain && !poppedOut ? "beside" : null;
++  return poppedOut ? null : besideState;
++}
++
++function ChildRelativeTime({ timestamp }: { readonly timestamp: string | null }) {
++  const nowMinute = useNowMinute();
++  const m = useMessages();
++  if (timestamp === null) return null;
++  return (
++    <span className="text-[0.71875rem] tabular-nums text-secondary-label">
++      {formatCompactRelativeTime(timestamp, m, Date.parse(`${nowMinute}:00.000Z`))}
++    </span>
++  );
  }
  
  function ChildRow({
@@ -662,8 +977,17 @@ index 81ab3cfc..15eff55e 100644
    const sideChat = shell.lineage.sideChat === true;
    const isSettled = shell.settledOverride === "settled";
    const settleLabel = isSettled ? gt`Un-settle thread` : gt`Settle thread`;
-   const status = inSettled ? null : <ChildStatus shell={shell} threadKey={key} />;
+-  const status = inSettled ? null : <ChildStatus shell={shell} threadKey={key} />;
 -  // A side chat is a conversation, so it reads like a session row. A subagent stays in the back.
++  const relativeTime =
++    sideChat && onSetSettled ? (
++      <ChildRelativeTime timestamp={resolveThreadActivityTimestamp(shell)} />
++    ) : null;
++  const status = inSettled ? (
++    relativeTime
++  ) : (
++    <ChildStatus shell={shell} threadKey={key} fallback={relativeTime} />
++  );
 +  // Side chats are user-initiated conversations; subagents sit one visual step behind.
    const icon = sideChat ? (
 -    <MessagesSquareIcon aria-hidden className="size-3.5 shrink-0 text-sidebar-foreground/75" />
@@ -719,16 +1043,20 @@ index 81ab3cfc..15eff55e 100644
 +          onSetSettled?.(ref, !liveSettled);
 +          break;
 +        case "collapse-others": {
-+          const keep: string[] = [];
++          const keep = new Set<string>();
 +          if (shell.lineage.rootThreadId) {
-+            keep.push(scopedThreadKey(scopeThreadRef(ref.environmentId, shell.lineage.rootThreadId)));
++            keep.add(scopedThreadKey(scopeThreadRef(ref.environmentId, shell.lineage.rootThreadId)));
 +          }
-+          if (shell.lineage.parentThreadId) {
-+            keep.push(
-+              scopedThreadKey(scopeThreadRef(ref.environmentId, shell.lineage.parentThreadId)),
-+            );
++          let ancestorId = shell.lineage.parentThreadId;
++          let depth = 0;
++          while (ancestorId && depth < 16) {
++            const ancestorRef = scopeThreadRef(ref.environmentId, ancestorId);
++            keep.add(scopedThreadKey(ancestorRef));
++            const ancestorShell = readThreadShell(ancestorRef);
++            ancestorId = ancestorShell?.lineage.parentThreadId ?? null;
++            depth++;
 +          }
-+          collapseOtherAgentTrees(keep);
++          collapseOtherAgentTrees([...keep]);
 +          break;
 +        }
 +        case "delete":
@@ -749,14 +1077,15 @@ index 81ab3cfc..15eff55e 100644
          )}
        >
          {children.length > 0 ? (
-@@ -375,14 +532,15 @@ function ChildRow({
+@@ -375,14 +603,17 @@ function ChildRow({
            type="button"
            data-sidebar-row={rowId}
            data-sidebar-parent={parentRow}
 -          aria-current={onScreen ? "true" : undefined}
 +          aria-current={screenLocation !== null ? "true" : undefined}
            className={cn(
-             "flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md ps-4 pe-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+-            "flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md ps-4 pe-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
++            "flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md ps-4 pe-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
              sideChat ? "h-7" : "h-6",
 -            // The same mark as the open session's row.
 -            onScreen
@@ -765,11 +1094,13 @@ index 81ab3cfc..15eff55e 100644
 -              : "hover:bg-sidebar-row-hover hover:text-foreground",
 +              : screenLocation === "beside"
 +                ? "am-beside"
-+                : "hover:bg-sidebar-row-hover hover:text-foreground",
++                : screenLocation === "beside-inactive"
++                  ? "am-beside-bg hover:bg-sidebar-row-hover hover:text-foreground"
++                  : "hover:bg-sidebar-row-hover hover:text-foreground",
            )}
            onClick={() =>
              void navigate({
-@@ -391,6 +549,7 @@ function ChildRow({
+@@ -391,15 +622,15 @@ function ChildRow({
                params: buildThreadRouteParams(resolveThreadOpenRoute(ref, shell.source, false)),
              })
            }
@@ -777,7 +1108,18 @@ index 81ab3cfc..15eff55e 100644
          >
            <span className="flex size-4 shrink-0 items-center justify-center">{icon}</span>
            <span className="min-w-0 flex-1 truncate">{shell.title}</span>
-@@ -431,6 +590,7 @@ function ChildRow({
+           {count > 0 && !expanded ? (
+-            <span className="shrink-0 text-xs tabular-nums">{count}</span>
++            <span className="am-collapsed-count shrink-0 tabular-nums">{count}</span>
+           ) : null}
+           {sideChat && onSetSettled ? (
+-            // Always the width of a status icon, so the title keeps its room when Settle shows.
+-            <span className="flex w-3.5 shrink-0 group-any-hover/child-row:opacity-0 group-has-[[data-settle]:focus-visible]/child-row:opacity-0">
++            <span className="flex min-w-4 shrink-0 items-center justify-end group-any-hover/child-row:opacity-0 group-has-[[data-settle]:focus-visible]/child-row:opacity-0">
+               {status}
+             </span>
+           ) : (
+@@ -431,6 +662,7 @@ function ChildRow({
            parentRow={rowId}
            inSettled={inSettled}
            onSetSettled={onSetSettled}
@@ -785,15 +1127,99 @@ index 81ab3cfc..15eff55e 100644
          />
        ) : null}
      </li>
+@@ -441,9 +673,11 @@ function ChildRow({
+ function ChildStatus({
+   shell,
+   threadKey,
++  fallback,
+ }: {
+   readonly shell: EnvironmentThreadShell;
+   readonly threadKey: string;
++  readonly fallback?: ReactNode;
+ }) {
+   const gt = useGT();
+   const localLastVisitedAt = useUiStateStore((state) => state.threadLastVisitedAtById[threadKey]);
+@@ -492,7 +726,9 @@ function ChildStatus({
+           : [null, "", ""];
+     }
+   })();
+-  return Icon === null ? null : (
++  return Icon === null ? (
++    <>{fallback ?? null}</>
++  ) : (
+     <Icon role="img" aria-label={label} className={cn("size-3.5 shrink-0", className)} />
+   );
+ }
+diff --git a/apps/web/src/components/sidebar/SidebarProjectFolderHeader.tsx b/apps/web/src/components/sidebar/SidebarProjectFolderHeader.tsx
+index f6456a70..17e99413 100644
+--- a/apps/web/src/components/sidebar/SidebarProjectFolderHeader.tsx
++++ b/apps/web/src/components/sidebar/SidebarProjectFolderHeader.tsx
+@@ -51,6 +51,8 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
+   group: SidebarProjectSnapshot;
+   collapsed: boolean;
+   hiddenThreads: readonly EnvironmentThreadShell[];
++  totalCount?: number | undefined;
++  runningCount?: number | undefined;
+   onDragProject: ((key: string | null) => void) | undefined;
+   draggedProject: SidebarProjectSnapshot | undefined;
+   onDropProject: (group: SidebarProjectSnapshot) => void;
+@@ -89,7 +91,10 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
+         })),
+       )
+     : null;
+-  const hasCount = collapsed && hiddenThreads.length > 0;
++  const displayCount = props.totalCount ?? hiddenThreads.length;
++  const hasCount = props.totalCount !== undefined ? displayCount > 0 : collapsed && hiddenThreads.length > 0;
++  const runningCount = props.runningCount ?? 0;
++  const showDot = dot !== null && !(dot === "working" && runningCount > 0);
+   return (
+     <li
+       data-testid="sidebar-project-folder"
+@@ -153,7 +158,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
+                   setCutOffName(name.scrollWidth > name.clientWidth ? group.displayName : null),
+                 );
+               }}
+-              className="min-w-0 flex-1 truncate text-sm font-medium text-sidebar-foreground/90"
++              className="min-w-0 flex-1 truncate text-sm font-semibold text-sidebar-foreground"
+               dir={textDirection(group.displayName)}
+             />
+           }
+@@ -170,7 +175,16 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
+             className="size-3 shrink-0 text-sidebar-muted-foreground"
+           />
+         ) : null}
+-        {dot ? (
++        {runningCount > 0 ? (
++          <span
++            aria-label={`${gt({ context: "thread status" })`Working`}: ${runningCount}`}
++            className="am-project-running inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[0.6875rem] leading-none font-medium tabular-nums"
++          >
++            <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-info-foreground am-pulse-dot" />
++            <span>{runningCount}</span>
++          </span>
++        ) : null}
++        {showDot ? (
+           <span className={cn("size-1.5 shrink-0 rounded-full", FOLDER_DOT_CLASS_NAME[dot])}>
+             <span className="sr-only">{m(FOLDER_DOT_LABEL[dot])}</span>
+           </span>
+@@ -185,7 +199,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
+         >
+           {hasCount ? (
+             <span className="text-xs tabular-nums text-sidebar-muted-foreground group-hover/project-folder:invisible group-has-[[data-sidebar-action-for]:focus]/project-folder:invisible pointer-coarse:invisible">
+-              {hiddenThreads.length}
++              {displayCount}
+             </span>
+           ) : null}
+         </span>
 diff --git a/apps/web/src/components/sidebar/SidebarThreadGroup.tsx b/apps/web/src/components/sidebar/SidebarThreadGroup.tsx
-index 17d5a95c..edfcf2e9 100644
+index 17d5a95c..0a5c1cb1 100644
 --- a/apps/web/src/components/sidebar/SidebarThreadGroup.tsx
 +++ b/apps/web/src/components/sidebar/SidebarThreadGroup.tsx
 @@ -37,6 +37,7 @@ import {
    ChevronDownIcon,
    CircleCheckIcon,
    EllipsisIcon,
-+  FolderIcon,
++  LayersIcon,
    PencilIcon,
    PinIcon,
    PinOffIcon,
@@ -845,24 +1271,109 @@ index 17d5a95c..edfcf2e9 100644
    readonly routeKey: string | null;
    /** Every thread key the sections list, in order. */
    readonly threadKeys: readonly string[];
-@@ -413,7 +417,11 @@ export function SidebarThreadGroup(props: {
-         <ChevronDownIcon
-           className={cn("size-3 shrink-0 text-icon-muted", collapsed && "-rotate-90")}
-         />
+@@ -357,19 +361,23 @@ export function SidebarThreadGroup(props: {
+       else row.style.setProperty(SIDEBAR_GROUP_DRAG_OFFSET, `${offset}px`);
+     }
+   }, [members, node, offset]);
++  const cardClosed = collapsed && !active;
+   return (
+     <li
+       ref={setNodeRef}
+       // The gap above is padding: the drag preview sums row heights and ignores margins.
+       className={cn(
+-        "group/thread-group relative flex h-9 shrink-0 list-none items-center pt-1",
+-        props.tint &&
+-          cn(
+-            "isolate before:absolute before:inset-x-0 before:top-1 before:bottom-0 before:-z-10 before:rounded-t-md",
+-            collapsed && "before:rounded-b-md",
+-            projectIconTintClassName(props.tint),
+-          ),
+-        dragging && "z-20 rounded-md bg-sidebar shadow-lg",
++        "group/thread-group relative flex shrink-0 list-none items-center px-1",
++        props.outline.folderKey ? "h-7 mt-1.5 pt-0.5" : "h-8 mt-1 pt-0.5",
++        cardClosed && "pb-0.5 mb-1",
++        props.tint
++          ? cn(
++              "isolate before:absolute before:inset-x-0 before:top-0 before:bottom-0 before:-z-10 before:rounded-t-lg",
++              cardClosed && "before:rounded-b-lg",
++              projectIconTintClassName(props.tint),
++            )
++          : cn("am-group-card-head", cardClosed && "am-group-card-closed"),
++        dragging && "z-20 rounded-lg bg-sidebar shadow-lg",
+       )}
+       style={{
+         transform: props.contextDrag ? undefined : CSS.Translate.toString(transform),
+@@ -398,22 +406,35 @@ export function SidebarThreadGroup(props: {
+         type="button"
+         data-sidebar-row={id}
+         data-sidebar-parent={
+-          section === "active" || section === "pinned" ? undefined : `shelf:${section}`
++          props.outline.folderKey
++            ? `folder:${props.outline.folderKey}`
++            : section === "active" || section === "pinned"
++              ? undefined
++              : `shelf:${section}`
+         }
+         aria-expanded={!collapsed}
+         onClick={props.onToggle}
+         className={cn(
+           // The count ends where the rows' status icons end. A touch screen shows the menu button beside it.
+-          "flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md ps-1.5 pe-2.5 any-pointer-coarse:pe-9 text-left text-sm font-medium outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
++          "flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-md ps-0.5 pe-2 any-pointer-coarse:pe-9 text-left text-xs font-medium tracking-[0.01em] outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+           active
+-            ? "text-sidebar-foreground"
+-            : "text-sidebar-foreground/75 hover:text-sidebar-foreground",
++            ? "text-sidebar-foreground/90"
++            : "text-sidebar-foreground/68 hover:text-sidebar-foreground",
+         )}
+       >
+-        <ChevronDownIcon
+-          className={cn("size-3 shrink-0 text-icon-muted", collapsed && "-rotate-90")}
+-        />
 -        {group.icon ? <ThreadGroupIcon icon={group.icon} className="size-4 shrink-0" /> : null}
++        <span className="flex size-4 shrink-0 items-center justify-center">
++          <ChevronDownIcon
++            className={cn(
++              "size-3 text-icon-muted transition-transform",
++              collapsed && "-rotate-90",
++            )}
++          />
++        </span>
 +        {group.icon ? (
-+          <ThreadGroupIcon icon={group.icon} className="size-4 shrink-0" />
++          <ThreadGroupIcon icon={group.icon} className="size-3.5 shrink-0" />
 +        ) : (
-+          <FolderIcon aria-hidden className="size-3.5 shrink-0 text-icon-muted" />
++          <LayersIcon aria-hidden className="size-3.5 shrink-0 text-icon-muted" />
 +        )}
          <SharedTooltipTrigger
            render={
              <span
+@@ -481,7 +502,7 @@ export function SidebarThreadGroup(props: {
+         {/* Sits over the count, which hides while this shows. The open menu takes the hover. */}
+         <span
+           className={cn(
+-            "absolute top-1 right-0.5 bottom-0 flex items-center opacity-0 group-any-hover/thread-group:opacity-100 has-[:focus-visible]:opacity-100 any-pointer-coarse:opacity-100 sm:right-1",
++            "absolute inset-y-0 right-1.5 flex items-center opacity-0 group-any-hover/thread-group:opacity-100 has-[:focus-visible]:opacity-100 any-pointer-coarse:opacity-100",
+             menuOpen && "opacity-100",
+           )}
+         >
 diff --git a/apps/web/src/components/sidebar/SidebarThreadRow.tsx b/apps/web/src/components/sidebar/SidebarThreadRow.tsx
-index 05ccd80c..4dc25840 100644
+index 05ccd80c..b5fd2d0c 100644
 --- a/apps/web/src/components/sidebar/SidebarThreadRow.tsx
 +++ b/apps/web/src/components/sidebar/SidebarThreadRow.tsx
-@@ -882,6 +882,10 @@ type SidebarThreadRowProps = {
+@@ -31,7 +31,11 @@ import {
+   workingDurationShownMs,
+ } from "@t3tools/client-runtime/state/models";
+ import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
+-import { SidebarNestedSubagents, SidebarSubagentsToggle } from "./SidebarNestedSubagents";
++import {
++  SidebarNestedSubagents,
++  SidebarSubagentsCollapsedBadge,
++  SidebarSubagentsToggle,
++} from "./SidebarNestedSubagents";
+ import { secondTick, toServerClock } from "@t3tools/client-runtime/clock";
+ import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+@@ -882,6 +886,10 @@ type SidebarThreadRowProps = {
    // "folder-multiline" adds the card's top and bottom line items under it.
    // "outline" is a row under a thread group.
    variant: "card" | "slim" | "folder" | "folder-multiline" | "outline";
@@ -873,7 +1384,24 @@ index 05ccd80c..4dc25840 100644
    /** Outline rows: the last row ends the group's connector line. */
    lastInGroup?: boolean | undefined;
    /** The heading of this row's group is being dragged, and the row moves with it. */
-@@ -1524,6 +1528,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+@@ -1405,14 +1413,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+       className={cn(
+         "min-w-0 text-start text-sm transition-opacity motion-reduce:transition-none",
+         sidebarRowItemFlexClassName({ id: "title", form: null, key: "title" }, titleStretches),
+-        shouldRecede ? "font-normal" : "font-medium",
++        props.isActive ? "font-medium" : "font-normal",
+         isRegeneratingTitle
+           ? "relative truncate text-muted-foreground"
+           : variant !== "slim"
+             ? cn(
+                 titleWraps ? "line-clamp-2 break-words whitespace-normal" : "truncate",
+                 shouldRecede
+-                  ? "text-sidebar-foreground/75 group-hover/sidebar-row:text-sidebar-foreground group-focus-visible/sidebar-row:text-sidebar-foreground"
++                  ? "text-sidebar-foreground/78 group-hover/sidebar-row:text-sidebar-foreground group-focus-visible/sidebar-row:text-sidebar-foreground"
+                   : status === "failed" && !isUnread && !isWoke
+                     ? "text-sidebar-foreground/95"
+                     : "text-sidebar-foreground",
+@@ -1524,9 +1532,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
            ? (childRef, settled) => (settled ? onSettle : onUnsettle)(childRef)
            : undefined
        }
@@ -881,7 +1409,39 @@ index 05ccd80c..4dc25840 100644
      />
    );
    // A preview's sample thread has no family to read.
-@@ -1907,8 +1912,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
++  const isCompactRow =
++    variant === "folder" ||
++    variant === "slim" ||
++    (variant === "outline" && props.compactOutline === true);
+   const subagentsToggle = props.preview ? null : (
+     <SidebarSubagentsToggle
+       threadRef={threadRef}
+@@ -1534,11 +1547,22 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+       // Beside the first line.
+       className={cn(
+         "inset-y-auto",
+-        variant === "card" ? "top-(--sidebar-content-inset) h-5" : "top-1.5 h-6",
+-        variant.startsWith("folder") ? "start-5" : variant !== "outline" && "-start-0.5",
++        variant === "card"
++          ? "top-(--sidebar-content-inset) h-5"
++          : isCompactRow
++            ? "top-1 h-6"
++            : "top-1.5 h-6",
++        variant.startsWith("folder")
++          ? "start-2.5"
++          : variant === "outline"
++            ? "start-0.5"
++            : "-start-0.5",
+       )}
+     />
+   );
++  const subagentsCollapsedBadge = props.preview ? null : (
++    <SidebarSubagentsCollapsedBadge threadRef={threadRef} />
++  );
+ 
+   const pinIndicator = showPin ? (
+     props.pinningSupported && canOperateThread && !sortable?.isDragging ? (
+@@ -1907,8 +1931,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
  
    if (variant !== "card") {
      const outline = variant === "outline";
@@ -894,7 +1454,7 @@ index 05ccd80c..4dc25840 100644
      // content-visibility clips a box's contents to that box, and an outline row's connector crosses
      // the 1px gap above the row. So an outline row skips its surface, not the whole item. The hint
      // sizes the content box, so the surface's hint leaves out its own block padding.
-@@ -1924,7 +1931,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+@@ -1924,7 +1950,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
      );
      // Outline rows show no time, so the hover controls take their own room instead of covering
      // the traits at the end of the line.
@@ -903,7 +1463,68 @@ index 05ccd80c..4dc25840 100644
      // The label only steps aside for a control that takes its place.
      const hoverControlRenders =
        variantAction === "unsnooze"
-@@ -2029,9 +2036,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+@@ -1941,35 +1967,21 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+           !outline && skipOffscreenClassName,
+           sortable?.isDragging && "relative z-20",
+           props.followsGroupDrag && "z-20 bg-sidebar",
+-          // A dragged row sits at the depth the drop gives it.
+-          (props.dragInGroup ?? outline) && "ps-5",
++          // Grouped rows live inside a soft container card with uniform 4px inner inset.
++          (props.dragInGroup ?? outline) && "px-1",
++          outline && props.dragInGroup !== false && props.lastInGroup && "pb-1 mb-1.5",
+           outline && "relative",
+-          groupTint &&
+-            cn(
+-              "isolate before:absolute before:inset-x-0 before:-top-px before:bottom-0 before:-z-10",
+-              props.lastInGroup && "before:rounded-b-md",
+-              projectIconTintClassName(groupTint),
+-            ),
++          outline &&
++            props.dragInGroup !== false &&
++            (groupTint
++              ? cn(
++                  "isolate before:absolute before:inset-x-0 before:-top-px before:bottom-0 before:-z-10",
++                  props.lastInGroup && "before:rounded-b-lg",
++                  projectIconTintClassName(groupTint),
++                )
++              : cn("am-group-card-row", props.lastInGroup && "am-group-card-last")),
+         )}
+       >
+-        {outline && props.dragInGroup !== false ? (
+-          // One opacity group: the rail and the branch share pixels where they meet, and two
+-          // translucent lines add up there. It ends at the row surface.
+-          <span
+-            aria-hidden
+-            className={cn(
+-              "pointer-events-none absolute start-3 -top-px bottom-0 w-2",
+-              "text-sidebar-foreground",
+-              props.activeGroup ? "opacity-40" : "opacity-20",
+-            )}
+-          >
+-            {props.lastInGroup ? null : (
+-              <span className="absolute inset-y-0 start-0 border-s border-current" />
+-            )}
+-            {/* Meets the middle of the title line at any interface font size. */}
+-            <span className="absolute start-0 top-0 h-[calc(--spacing(4.5)+1px)] w-full rounded-es border-s border-b border-current" />
+-          </span>
+-        ) : null}
+         <ThreadHoverCardTrigger
+           card={detailsTooltip}
+           disabled={isRenaming || snoozeMenuOpen || sortable?.isDragging || props.preview}
+@@ -1995,9 +2007,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+                 outline && skipOffscreenClassName,
+                 multiline
+                   ? "flex flex-col justify-center px-2.5 py-1.5"
+-                  : "flex h-9 items-center gap-2.5 px-2.5",
+-                // Lines titles up with the folder name, past its chevron and icon.
+-                outline ? "ps-4" : inFolder && "ps-9",
++                  : "flex h-8 items-center gap-2 px-2",
++                // Unified indentation columns: keeps sibling titles aligned on one vertical edge.
++                outline ? "ps-5" : inFolder && "ps-7",
+               )}
+               onClick={handleClick}
+               onPointerEnter={intentPrefetch.onPointerEnter}
+@@ -2029,9 +2041,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                  ) : null}
                </span>
              )}
@@ -911,11 +1532,12 @@ index 05ccd80c..4dc25840 100644
 +            {outline && !inFolderGroup && shows("projectIcon") ? projectFavicon : null}
              {title}
 -            {outline ? (
++            {subagentsCollapsedBadge}
 +            {outline && !compactOutline ? (
                // The title keeps most of the line: a long machine name truncates first.
                <span className="flex max-w-[40%] min-w-0 items-center gap-1.5">
                  {titleLineItems}
-@@ -2055,7 +2062,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+@@ -2055,7 +2068,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                <span
                  className={cn(
                    "relative flex h-6 shrink-0 items-center justify-end",
@@ -924,7 +1546,7 @@ index 05ccd80c..4dc25840 100644
                    props.sweepAction !== null && "hidden",
                    jumpHintLabel && JUMP_HINT_SLOT_CLASS_NAME,
                  )}
-@@ -2067,7 +2074,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+@@ -2067,7 +2080,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                      // Snooze and Settle are wider than the time, so they take its place instead of
                      // covering the title. Hidden, it must not take their clicks.
                      hoverControlRenders &&
@@ -934,7 +1556,7 @@ index 05ccd80c..4dc25840 100644
                        "group-any-hover/sidebar-row:pointer-events-none group-any-hover/sidebar-row:absolute group-any-hover/sidebar-row:right-0",
                      // The open menu takes the row's hover, so it holds the label where hover put it.
                      snoozeMenuOpen && "pointer-events-none absolute right-0 opacity-0",
-@@ -2093,9 +2101,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+@@ -2093,9 +2107,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                        )}
                      >
                        <TopStatusIcon icon={topStatus.icon} />
@@ -984,105 +1606,192 @@ index 246afda8..dbd9d18a 100644
        action: "Settled",
        claim: action,
 diff --git a/apps/web/src/index.css b/apps/web/src/index.css
-index 318598b5..00000000 100644
+index 318598b5..2fa12adf 100644
 --- a/apps/web/src/index.css
 +++ b/apps/web/src/index.css
-@@ -3007,3 +3007,124 @@ code {
+@@ -3007,3 +3007,236 @@ code {
  .messages-timeline-scroll:focus-visible {
    outline: none;
  }
 +
-+/* Agent Map Plus: restrained 5-level sidebar hierarchy & folder-nested thread groups */
++/* Agent Map Plus: Model B — role-consistent sessions + soft group container cards
++ * L1 Project      : 0rem, h-8, 0.875rem/600, project favicon + right chevron, divider only between projects
++ * L2 Thread Group : soft rounded container card with compact 0.75rem/500 header + LayersIcon
++ * L3 Main Thread  : uniform 0.875rem hero row (identical inside or outside a group card)
++ * L4 Side / Sub   : sole 1px vertical tree rail (.am-tree) + 0.8125rem/0.75rem stepped typography
++ */
++:root {
++  --am-rail-color: color-mix(in srgb, var(--sidebar-border) 56%, transparent);
++  --am-rail-active-color: color-mix(in srgb, var(--sidebar-foreground) 26%, transparent);
++  --am-group-card-bg: color-mix(in srgb, var(--sidebar-foreground) 3.4%, transparent);
++  --am-group-card-border: color-mix(in srgb, var(--sidebar-border) 55%, transparent);
++}
++
++/* L1: Project folders */
 +li[data-testid="sidebar-project-folder"] {
-+  margin-top: 4px;
++  margin-top: 0.125rem;
 +}
-+li[data-testid="sidebar-project-folder"]:not(:first-child) {
-+  margin-top: 12px;
-+  padding-top: 10px;
-+  border-top: 1px solid color-mix(in srgb, var(--sidebar-border) 65%, transparent);
++li[data-testid="sidebar-project-folder"] ~ li[data-testid="sidebar-project-folder"] {
++  margin-top: 0.625rem;
++  padding-top: 0.625rem;
++  border-top: 1px solid color-mix(in srgb, var(--sidebar-border) 55%, transparent);
 +}
-+li[data-testid="sidebar-project-folder"] > [data-sidebar-row^="folder:"] {
-+  font-weight: 600;
-+}
++
++/* L2: Folder-nested group card inset (left edge aligns with project icon at 0.625rem) */
 +li:has(> [data-sidebar-row^="group:folder:"]),
 +li[data-thread-item]:has([data-sidebar-parent^="group:folder:"]) {
-+  margin-inline-start: 18px;
++  margin-inline-start: 0.625rem;
++  margin-inline-end: 0.25rem;
 +}
-+li:has(> [data-sidebar-row^="group:folder:"]) {
-+  margin-top: 4px;
++
++/* L2: Seamless soft container card spanning group header + member rows across the 1px list gap */
++.am-group-card-head {
++  isolation: isolate;
 +}
-+li:has(> [data-sidebar-row^="group:folder:"]) > [data-sidebar-row^="group:folder:"] {
-+  font-size: 13px;
-+  font-weight: 500;
-+  color: color-mix(in srgb, var(--sidebar-foreground) 80%, transparent);
++.am-group-card-head::before {
++  content: "";
++  position: absolute;
++  inset: 0;
++  z-index: -10;
++  border-radius: 0.5rem 0.5rem 0 0;
++  background-color: var(--am-group-card-bg);
++  border-top: 1px solid var(--am-group-card-border);
++  border-inline: 1px solid var(--am-group-card-border);
++  pointer-events: none;
 +}
-+[data-testid="sidebar-row-outline"]:has(> [data-sidebar-disclosure-for]) {
-+  padding-inline-start: 22px;
++.am-group-card-head.am-group-card-closed::before {
++  border-radius: 0.5rem;
++  border-bottom: 1px solid var(--am-group-card-border);
 +}
-+[data-testid="sidebar-row-outline"] > [data-sidebar-disclosure-for] {
-+  inset-inline-start: 3px;
++.am-group-card-row {
++  isolation: isolate;
 +}
++.am-group-card-row::before {
++  content: "";
++  position: absolute;
++  inset-inline: 0;
++  top: -1px;
++  bottom: 0;
++  z-index: -10;
++  background-color: var(--am-group-card-bg);
++  border-inline: 1px solid var(--am-group-card-border);
++  pointer-events: none;
++}
++.am-group-card-row.am-group-card-last::before {
++  border-radius: 0 0 0.5rem 0.5rem;
++  border-bottom: 1px solid var(--am-group-card-border);
++}
++
++/* L3 -> L4 sole vertical tree rail, dead-center under parent disclosure chevron at any rem scale */
 +.am-tree {
-+  margin-inline-start: 11px;
-+  padding-inline-start: 8px;
-+  padding-bottom: 4px;
-+  margin-bottom: 2px;
-+  border-inline-start: 1px solid color-mix(in srgb, var(--sidebar-border) 48%, transparent);
++  margin-inline-start: calc(0.5rem - 0.5px);
++  padding-inline-start: 0.5rem;
++  padding-bottom: 0.25rem;
++  margin-bottom: 0.125rem;
++  border-inline-start: 1px solid var(--am-rail-color);
 +  transition: border-color 150ms ease;
 +}
 +li[data-thread-item]:has(> [data-testid="sidebar-row-folder"]) > .am-tree {
-+  margin-inline-start: 27px;
++  margin-inline-start: calc(1.125rem - 0.5px);
 +}
 +li[data-thread-item]:has(> [data-testid="sidebar-row-outline"]) > .am-tree {
-+  margin-inline-start: 10px;
++  margin-inline-start: calc(0.625rem - 0.5px);
++}
++.am-tree .am-tree {
++  margin-inline-start: calc(0.5rem - 0.5px);
 +}
 +.am-tree:hover {
-+  border-inline-start-color: color-mix(in srgb, var(--sidebar-foreground) 24%, transparent);
++  border-inline-start-color: var(--am-rail-active-color);
 +}
 +.am-tree-settled {
-+  margin-inline-start: 8px;
-+  padding-inline-start: 8px;
-+  border-inline-start: 1px solid color-mix(in srgb, var(--sidebar-border) 38%, transparent);
++  margin-inline-start: calc(0.5rem - 0.5px);
++  padding-inline-start: 0.5rem;
++  border-inline-start: 1px solid color-mix(in srgb, var(--sidebar-border) 40%, transparent);
 +}
++
++/* L4: Side chat open states in right panel (active tab vs background tab) */
 +.am-beside {
 +  position: relative;
-+  background-color: color-mix(in srgb, var(--info-foreground) 8.5%, transparent);
++  background-color: color-mix(in srgb, var(--info-foreground) 9%, transparent);
 +  color: var(--sidebar-foreground);
 +}
 +.am-beside::after {
 +  content: "";
 +  position: absolute;
 +  inset-inline-end: 2px;
-+  top: 5px;
-+  bottom: 5px;
++  top: 0.3125rem;
++  bottom: 0.3125rem;
 +  width: 2.5px;
 +  border-radius: 9999px;
 +  background-color: var(--info-foreground);
 +  pointer-events: none;
 +}
++.am-beside-bg {
++  position: relative;
++  background-color: color-mix(in srgb, var(--info-foreground) 4%, transparent);
++}
++.am-beside-bg::after {
++  content: "";
++  position: absolute;
++  inset-inline-end: 2px;
++  top: 0.4375rem;
++  bottom: 0.4375rem;
++  width: 2px;
++  border-radius: 9999px;
++  background-color: color-mix(in srgb, var(--info-foreground) 42%, transparent);
++  pointer-events: none;
++}
++
++/* L4a vs L4b typography & icons (all in rem so interface font-size scaling stays monotonic) */
 +.am-side-row {
-+  font-size: 13px;
-+  color: color-mix(in srgb, var(--sidebar-foreground) 80%, transparent);
++  font-size: 0.8125rem;
++  color: color-mix(in srgb, var(--sidebar-foreground) 82%, transparent);
 +}
 +.am-side-icon {
-+  color: color-mix(in srgb, var(--info-foreground) 78%, transparent);
++  color: color-mix(in srgb, var(--info-foreground) 76%, transparent);
 +}
 +.am-sub-row {
-+  font-size: 12px;
-+  color: color-mix(in srgb, var(--muted-foreground) 80%, transparent);
++  font-size: 0.75rem;
++  color: color-mix(in srgb, var(--muted-foreground) 84%, transparent);
 +}
 +.am-split-before {
-+  margin-top: 4px;
-+  padding-top: 4px;
-+  border-top: 1px solid color-mix(in srgb, var(--sidebar-border) 40%, transparent);
++  margin-top: 0.25rem;
++  padding-top: 0.25rem;
++  border-top: 1px solid color-mix(in srgb, var(--sidebar-border) 38%, transparent);
 +}
++
++/* Settled disclosure row */
 +button[data-sidebar-row$=":settled"] {
-+  font-size: 11px;
++  font-size: 0.71875rem;
 +  opacity: 0.58;
 +  transition: opacity 150ms ease;
 +}
 +button[data-sidebar-row$=":settled"]:hover {
 +  opacity: 1;
++}
++
++/* Collapsed child count pill & status dot */
++.am-collapsed-count {
++  display: inline-flex;
++  align-items: center;
++  justify-content: center;
++  min-width: 1.05rem;
++  height: 1.05rem;
++  padding-inline: 0.28rem;
++  border-radius: 9999px;
++  font-size: 0.6875rem;
++  line-height: 1;
++  font-weight: 500;
++  color: var(--secondary-label);
++  background-color: color-mix(in srgb, var(--sidebar-foreground) 7%, transparent);
++}
++.am-collapsed-count-working {
++  color: var(--info-foreground);
++  background-color: color-mix(in srgb, var(--info-foreground) 13%, transparent);
++}
++.am-collapsed-count-needs {
++  color: var(--warning-foreground);
++  background-color: color-mix(in srgb, var(--warning-foreground) 15%, transparent);
 +}
 +.am-dot {
 +  position: absolute;
@@ -1102,6 +1811,31 @@ index 318598b5..00000000 100644
 +}
 +.am-chevron-has-active {
 +  color: color-mix(in srgb, var(--sidebar-foreground) 75%, transparent);
++}
++.am-running-pill-idle {
++  color: var(--sidebar-muted-foreground);
++  background-color: color-mix(in srgb, var(--sidebar-foreground) 4.5%, transparent);
++}
++.am-running-pill-active {
++  color: var(--info-foreground);
++  background-color: color-mix(in srgb, var(--info-foreground) 12%, transparent);
++}
++.am-running-pill-active:hover {
++  background-color: color-mix(in srgb, var(--info-foreground) 18%, transparent);
++}
++.am-running-pill-needs {
++  color: var(--warning-foreground);
++  background-color: color-mix(in srgb, var(--warning-foreground) 14%, transparent);
++}
++.am-running-pill-needs:hover {
++  background-color: color-mix(in srgb, var(--warning-foreground) 20%, transparent);
++}
++.am-project-running {
++  color: var(--info-foreground);
++  background-color: color-mix(in srgb, var(--info-foreground) 11%, transparent);
++}
++.am-pulse-dot {
++  animation: am-pulse 1.6s ease-in-out infinite;
 +}
 +@keyframes am-pulse {
 +  0%,

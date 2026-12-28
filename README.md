@@ -9,13 +9,14 @@
   1. **去掉顶部 `unofficial` 标识**（`SidebarChrome.tsx`、`standalone-page.tsx`）。
   2. **支线对话「搞定」自动关闭右侧面板标签**（`useThreadActions.ts`）：在左侧或右侧对支线对话点搞定后，自动关掉右侧对应的面板标签；若是最后一个标签则自动收起面板。
   3. **右侧支线对话顶栏增强**（`SideThreadPane.tsx`）：在「Add to chat」与「删除」之间新增 **复制链接** 与 **搞定（✓）** 快捷按钮。
-  4. **侧边栏视觉层级优化**（`SidebarNestedSubagents.tsx`、`index.css`）：
-     - 树形缩进引导竖线（`.am-tree` / `.am-tree-settled`）；
-     - 区分「主视图选中态」与「右侧面板已打开态」（`.am-beside` 右侧 2px 强调条）；
-     - 拉开主对话 / 支线对话（13px + 柔和强调色图标）/ 子 Agent（12px 弱化色）三层视觉差异，并在支线与子 Agent 之间加细分隔线；
-     - 折叠态箭头显示未搞定数量提示（tooltip）及运行中 / 待确认微点。
-  5. **左侧支线/子 Agent 右键菜单**（`SidebarNestedSubagents.tsx`）：支持 **复制链接**、**在主视图中打开**、**搞定/取消搞定**、**折叠其他对话**、**删除…**（带确认弹窗并同步关闭右侧面板）。
+  4. **侧边栏统一四层视觉层级（纯 `rem` 缩放）**（`SidebarProjectFolderHeader.tsx`、`SidebarThreadGroup.tsx`、`SidebarThreadRow.tsx`、`SidebarNestedSubagents.tsx`、`index.css`）：
+     - **项目（L1）**：`0.875rem` 半粗体 + 项目图标 + 右侧折叠箭头，仅在相邻项目间绘制顶部分隔线；
+     - **分组（L2）**：淡色圆角容器卡片（`.am-group-card-head` / `.am-group-card-row`）+ `0.75rem` 紧凑头部 + 默认 `LayersIcon` 叠层图标，补齐项目内分组的键盘树导航父节点关系；
+     - **主会话（L3）**：分组内外统一为 `0.875rem` / `h-8` 与一致字重（仅当前选中项加粗），折叠态行尾显示未搞定子项计数徽标（`.am-collapsed-count`），「再显示 N 个」按钮对齐箭头与标题列；
+     - **子会话（L4）**：唯一使用 `1px` 竖向树引导线（`.am-tree`，精确对齐各层父级箭头中心）；支线对话 `0.8125rem` + 柔和强调色图标 + 行尾相对时间（悬停切换搞定），区分右侧激活标签（`.am-beside`）与后台标签（`.am-beside-bg`）；子 Agent `0.75rem` 弱化色，与支线间加细分隔线。
+  5. **左侧支线/子 Agent 右键菜单**（`SidebarNestedSubagents.tsx`）：支持 **复制链接**、**在主视图中打开**、**搞定/取消搞定**、**折叠其他对话**（完整保留多层祖先链路）、**删除…**（带确认弹窗并同步关闭右侧面板）。
   6. **项目文件夹内嵌套会话分组**（`Sidebar.tsx`、`SidebarThreadGroup.tsx`、`SidebarThreadRow.tsx`、`index.css`）：同时开启「按项目文件夹显示（`boringSidebarEnabled`）」与「会话分组（`threadGroupsEnabled`）」时，在每个项目文件夹内部按分组折叠/着色渲染，并完整遵循设置中的 `boringSidebarMultilineRows` 单/多行配置。
+  7. **全局固定状态条与项目级任务计数**（`SidebarChrome.tsx`、`SidebarProjectFolderHeader.tsx`、`Sidebar.tsx`）：搜索栏下方固定显示全局 `工作中 N`（如有待确认任务同步显示 `待确认 M`，点击可循环跳转至活跃任务）与总活跃条目数；每个项目头右侧常驻显示该项目总条目数，并在有任务运行时显示 `● N` 脉冲计数胶囊。
 
 ## 本地构建与安装
 
