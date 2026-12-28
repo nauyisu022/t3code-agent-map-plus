@@ -1556,12 +1556,14 @@ index 05ccd80c..b5fd2d0c 100644
                        "group-any-hover/sidebar-row:pointer-events-none group-any-hover/sidebar-row:absolute group-any-hover/sidebar-row:right-0",
                      // The open menu takes the row's hover, so it holds the label where hover put it.
                      snoozeMenuOpen && "pointer-events-none absolute right-0 opacity-0",
-@@ -2093,9 +2107,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+@@ -2093,9 +2107,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                        )}
                      >
                        <TopStatusIcon icon={topStatus.icon} />
 -                      {outline ? null : topStatus.label}
-+                      {outline && !compactOutline ? null : topStatus.label}
++                      {(outline && !compactOutline) || status === "working"
++                        ? null
++                        : topStatus.label}
                      </span>
 -                  ) : outline ? null : (
 +                  ) : outline && !compactOutline ? null : (
