@@ -627,7 +627,7 @@ index 00000000..a5b7a6c0
 +  );
 +}
 diff --git a/apps/web/src/components/Sidebar.tsx b/apps/web/src/components/Sidebar.tsx
-index cbe663b0..3a76ff86 100644
+index cbe663b0..05013a67 100644
 --- a/apps/web/src/components/Sidebar.tsx
 +++ b/apps/web/src/components/Sidebar.tsx
 @@ -160,6 +160,7 @@ import {
@@ -1005,7 +1005,7 @@ index cbe663b0..3a76ff86 100644
    return (
      <SidebarFolderDrop>
 -      <SidebarChromeHeader isElectron={isElectron} />
-+      <SidebarChromeHeader isElectron={isElectron} hideHistory={popoutWorkspace !== undefined} />
++      <SidebarChromeHeader isElectron={isElectron} popoutWorkspace={popoutWorkspace} />
        <SidebarContent
          ref={sidebarContentRef}
          className={cn(
@@ -1411,10 +1411,22 @@ index 54a8f2a1..82daab05 100644
              variant="ghost"
              size="icon-xs"
 diff --git a/apps/web/src/components/sidebar/SidebarChrome.tsx b/apps/web/src/components/sidebar/SidebarChrome.tsx
-index ad171932..ce2a1566 100644
+index ad171932..5ae23f59 100644
 --- a/apps/web/src/components/sidebar/SidebarChrome.tsx
 +++ b/apps/web/src/components/sidebar/SidebarChrome.tsx
-@@ -11,18 +11,24 @@ import { memo } from "react";
+@@ -1,28 +1,39 @@
+ import {
++  AppWindowIcon,
+   ArrowLeftIcon,
+   ArrowRightIcon,
+   ChartNoAxesColumnIcon,
+   SettingsIcon,
+   GiftIcon,
+ } from "lucide-react";
+-import type { ReactNode } from "react";
++import { memo, type ReactNode, useState } from "react";
+ import { T, useGT } from "gt-react";
+-import { memo } from "react";
  import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
  
  import { useAtomValue } from "@effect/atom-react";
@@ -1435,31 +1447,60 @@ index ad171932..ce2a1566 100644
  import { hasMcpFailuresAtom } from "../../state/presentation";
  import { primaryServerKeybindingsAtom } from "../../state/server";
  import { useWrappedUnopened } from "../../state/wrappedNotice";
++import {
++  formatProjectPopoutLabel,
++  setProjectPopoutTitle,
++  type ProjectPopout,
++} from "../../threadPopoutStore";
 +import { buildThreadRouteParams } from "../../threadRoutes";
  import { cn } from "../../lib/utils";
  import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
  import { T3Wordmark } from "../T3Wordmark";
-@@ -56,8 +62,10 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+@@ -56,8 +67,10 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
  
  export const SidebarChromeHeader = memo(function SidebarChromeHeader({
    isElectron,
-+  hideHistory = false,
++  popoutWorkspace,
  }: {
    isElectron: boolean;
-+  hideHistory?: boolean;
++  popoutWorkspace?: ProjectPopout | undefined;
  }) {
    const stageLabel = useEnvironmentStageLabel();
    const environmentIdentificationMode = useEnvironmentIdentificationMode();
-@@ -89,7 +97,7 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
+@@ -87,16 +100,28 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
+         />
+       </div>
        <div className="relative z-10 flex h-8 min-w-0 flex-1 flex-wrap content-start items-center gap-x-2 overflow-hidden py-0.5">
-         <div className="flex shrink-0 items-center gap-1">
-           <SidebarBrand onBackdrop={backdropVariant !== null} />
+-        <div className="flex shrink-0 items-center gap-1">
+-          <SidebarBrand onBackdrop={backdropVariant !== null} />
 -          {isElectron ? (
-+          {isElectron && !hideHistory ? (
++        <div
++          className={cn(
++            "flex min-w-0 items-center gap-1",
++            popoutWorkspace ? "flex-1" : "shrink-0",
++          )}
++        >
++          {popoutWorkspace ? (
++            <PopoutWorkspaceBrand
++              popout={popoutWorkspace}
++              onBackdrop={backdropVariant !== null}
++            />
++          ) : (
++            <SidebarBrand onBackdrop={backdropVariant !== null} />
++          )}
++          {isElectron && !popoutWorkspace ? (
              <div className="hidden items-center md:flex">
                <HistoryNavigationButton direction="back" onBackdrop={backdropVariant !== null} />
                <HistoryNavigationButton direction="forward" onBackdrop={backdropVariant !== null} />
-@@ -108,6 +116,125 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
+             </div>
+           ) : null}
+         </div>
+-        {pillLabel ? (
++        {pillLabel && !popoutWorkspace ? (
+           <div className="ml-1 flex h-7 items-center">
+             <Badge data-environment-identification="pill" size="sm" variant="secondary">
+               {pillLabel}
+@@ -108,6 +133,125 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
    );
  });
  
@@ -1585,7 +1626,102 @@ index ad171932..ce2a1566 100644
  export function SidebarBrandWidthProbe({
    isElectron,
    onWidthChange,
-@@ -202,7 +329,7 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
+@@ -179,6 +323,94 @@ function HistoryNavigationButton({
+   );
+ }
+ 
++function PopoutWorkspaceBrand({
++  popout,
++  onBackdrop,
++}: {
++  popout: ProjectPopout;
++  onBackdrop: boolean;
++}) {
++  const gt = useGT();
++  const isZh = gt`Copy path` === "复制路径";
++  const label = formatProjectPopoutLabel(popout);
++  const [editing, setEditing] = useState(false);
++  const [draft, setDraft] = useState("");
++  const projectNames = popout.projects.map((p) => p.displayName).join(" · ");
++
++  const commit = () => {
++    setProjectPopoutTitle(popout.key, draft);
++    setEditing(false);
++  };
++
++  if (editing) {
++    return (
++      <div
++        className={cn(
++          "relative z-10 ml-[var(--workspace-titlebar-content-left)] hidden h-7 min-w-0 flex-1 items-center gap-1.5 [-webkit-app-region:no-drag] md:flex",
++          onBackdrop ? "text-white" : "text-foreground",
++        )}
++      >
++        <AppWindowIcon aria-hidden className="size-3.5 shrink-0 opacity-80" />
++        <input
++          type="text"
++          autoFocus
++          value={draft}
++          placeholder={formatProjectPopoutLabel({ projects: popout.projects, customTitle: null })}
++          onChange={(event) => setDraft(event.target.value)}
++          onBlur={commit}
++          onKeyDown={(event) => {
++            if (event.key === "Enter") {
++              event.preventDefault();
++              commit();
++            } else if (event.key === "Escape") {
++              event.preventDefault();
++              setEditing(false);
++            }
++          }}
++          className={cn(
++            "h-6 min-w-0 flex-1 rounded px-1.5 text-sm font-medium outline-none ring-1",
++            onBackdrop
++              ? "bg-white/15 text-white placeholder:text-white/55 ring-white/35 focus:ring-white/70"
++              : "bg-background/85 text-foreground placeholder:text-muted-foreground ring-border focus:ring-ring",
++          )}
++        />
++      </div>
++    );
++  }
++
++  return (
++    <SharedTooltipTrigger
++      side="bottom"
++      label={
++        <span className="flex flex-col gap-0.5">
++          <span className="font-medium">{projectNames}</span>
++          <span className="opacity-75">
++            {isZh ? "双击重命名此独立窗口" : "Double-click to rename workspace"}
++          </span>
++        </span>
++      }
++      render={
++        <button
++          type="button"
++          onDoubleClick={() => {
++            setDraft(popout.customTitle ?? "");
++            setEditing(true);
++          }}
++          className={cn(
++            "relative z-10 ml-[var(--workspace-titlebar-content-left)] hidden h-7 max-w-full min-w-0 cursor-text items-center gap-1.5 overflow-hidden rounded-md px-1 text-left outline-hidden [-webkit-app-region:no-drag] ring-ring focus-visible:ring-2 focus-visible:ring-inset md:flex",
++            onBackdrop
++              ? "text-white hover:bg-white/12"
++              : "text-foreground hover:bg-sidebar-row-hover",
++          )}
++        />
++      }
++    >
++      <AppWindowIcon aria-hidden className="size-3.5 shrink-0 opacity-85" />
++      <span className="min-w-0 truncate text-sm font-medium tracking-tight">{label}</span>
++    </SharedTooltipTrigger>
++  );
++}
++
+ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
+   const gt = useGT();
+   const router = useRouter();
+@@ -202,7 +434,7 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
    );
  }
  
@@ -1594,7 +1730,7 @@ index ad171932..ce2a1566 100644
    return (
      <span className="inline-flex min-w-0 items-baseline gap-1 text-sm font-medium tracking-tight">
        <T3Wordmark aria-hidden className="size-3.5 shrink-0 self-center" />
-@@ -210,14 +337,6 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
+@@ -210,14 +442,6 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
          {/* oxlint-disable-next-line t3code/no-untranslated-copy -- build name */}
          {"Agent Map"}
        </span>
@@ -3079,7 +3215,7 @@ index 08ea7b0c..a9830f6c 100644
   * For the chat a thread pop-out shows: closes the window and shows its thread in the main window,
   * which comes to the front. Null in the main window, which has nowhere to return to.
 diff --git a/apps/web/src/threadPopoutStore.ts b/apps/web/src/threadPopoutStore.ts
-index d99bf020..d869ece3 100644
+index d99bf020..eff0a8ff 100644
 --- a/apps/web/src/threadPopoutStore.ts
 +++ b/apps/web/src/threadPopoutStore.ts
 @@ -1,6 +1,6 @@
@@ -3090,7 +3226,7 @@ index d99bf020..d869ece3 100644
  import { isMacPlatform } from "@t3tools/shared/keybindings";
  import { create } from "zustand";
  
-@@ -23,6 +23,47 @@ export interface ThreadPopout {
+@@ -23,6 +23,53 @@ export interface ThreadPopout {
    readonly stopMirroringStyles: () => void;
  }
  
@@ -3105,6 +3241,8 @@ index d99bf020..d869ece3 100644
 +  readonly key: string;
 +  /** The window's name, which is how the desktop app finds it. */
 +  readonly name: string;
++  /** Optional user-defined workspace name (double-click header to edit). */
++  readonly customTitle?: string | null | undefined;
 +  /** Projects freely assigned to this independent workspace window. */
 +  readonly projects: ReadonlyArray<PopoutProjectEntry>;
 +  readonly initialThreadRef: ScopedThreadRef | null;
@@ -3127,7 +3265,11 @@ index d99bf020..d869ece3 100644
 +  readonly initialThreadRef?: ScopedThreadRef | null | undefined;
 +}
 +
-+export function formatProjectPopoutLabel(popout: Pick<ProjectPopout, "projects">): string {
++export function formatProjectPopoutLabel(
++  popout: Pick<ProjectPopout, "projects" | "customTitle">,
++): string {
++  const trimmed = popout.customTitle?.trim();
++  if (trimmed) return trimmed;
 +  const [first, second] = popout.projects;
 +  if (!first) return "Workspace";
 +  if (popout.projects.length === 1) return first.displayName;
@@ -3138,7 +3280,7 @@ index d99bf020..d869ece3 100644
  /**
   * Threads shown in their own window. The window is an empty document this page draws into, so a
   * pop-out shares this page's connections, drafts and thread state instead of starting a client.
-@@ -32,14 +73,28 @@ export interface ThreadPopout {
+@@ -32,14 +79,28 @@ export interface ThreadPopout {
   */
  export const useThreadPopoutStore = create<{
    readonly popouts: ReadonlyArray<ThreadPopout>;
@@ -3169,7 +3311,7 @@ index d99bf020..d869ece3 100644
  
  export interface ThreadPopoutCitation {
    readonly citation: AssistantCitation;
-@@ -58,18 +113,96 @@ function findThreadPopout(threadRef: ScopedThreadRef): ThreadPopout | undefined
+@@ -58,18 +119,105 @@ function findThreadPopout(threadRef: ScopedThreadRef): ThreadPopout | undefined
    return useThreadPopoutStore.getState().popouts.find((popout) => popout.key === key);
  }
  
@@ -3228,6 +3370,15 @@ index d99bf020..d869ece3 100644
 +  }));
 +}
 +
++export function setProjectPopoutTitle(key: string, customTitle: string | null): void {
++  const normalized = customTitle?.trim() || null;
++  useThreadPopoutStore.setState((state) => ({
++    projectPopouts: state.projectPopouts.map((current) =>
++      current.key === key ? { ...current, customTitle: normalized } : current,
++    ),
++  }));
++}
++
 +export function setProjectPopoutProjects(
 +  key: string,
 +  projects: ReadonlyArray<PopoutProjectEntry>,
@@ -3269,7 +3420,7 @@ index d99bf020..d869ece3 100644
    );
  }
  
-@@ -105,10 +238,12 @@ export function showThreadPopoutCitation(
+@@ -105,10 +253,12 @@ export function showThreadPopoutCitation(
  }
  
  /** The pop-out that has the keyboard, if one does. */
@@ -3286,7 +3437,7 @@ index d99bf020..d869ece3 100644
  }
  
  /**
-@@ -343,10 +478,116 @@ export async function openThreadPopout(
+@@ -343,10 +493,116 @@ export async function openThreadPopout(
    }
  }
  
