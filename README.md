@@ -18,7 +18,7 @@
   6. **项目文件夹内嵌套会话分组**（`Sidebar.tsx`、`SidebarThreadGroup.tsx`、`SidebarThreadRow.tsx`、`index.css`）：同时开启「按项目文件夹显示（`boringSidebarEnabled`）」与「会话分组（`threadGroupsEnabled`）」时，在每个项目文件夹内部按分组折叠/着色渲染，并完整遵循设置中的 `boringSidebarMultilineRows` 单/多行配置。
   7. **全局固定状态条与项目级任务计数**（`SidebarChrome.tsx`、`SidebarProjectFolderHeader.tsx`、`Sidebar.tsx`）：搜索栏下方固定显示全局 `工作中 N`（如有待确认任务同步显示 `待确认 M`，点击可循环跳转至活跃任务）与总活跃条目数；每个项目头右侧常驻显示该项目总条目数，并在有任务运行时显示 `● N` 脉冲计数胶囊；主会话行仅保留旋转状态图标，隐藏冗余的「工作中」文字。
   8. **独立窗口支持侧聊**（`ChatView.tsx`、`sideChatPane.ts`、`SidebarNestedSubagents.tsx`）：移除独立窗口内禁用与隐藏右侧支线对话面板的限制，在独立窗口中可正常发起、查看与切换支线对话；从主侧边栏点击已弹出主会话下的支线对话时，自动打开并聚焦对应独立窗口。
-  9. **项目级独立窗口**（`threadPopoutStore.ts`、`threadPopoutActions.ts`、`ThreadPopoutHost.tsx`、`ProjectPopoutWindow.tsx`、`DialogWindow.tsx`、`Sidebar.tsx`）：在项目文件夹右键菜单中提供「在独立窗口中打开项目 / 显示项目独立窗口 / 关闭项目独立窗口」，打开仅属于该项目的独立工作区窗口——左侧为可折叠的项目侧边栏（保留会话分组、主会话、嵌套支线/子 Agent、已搞定区与新建会话），右侧为完整支持侧聊的 ChatView，窗口内切换与新建会话不影响主窗口路由。
+  9. **多项目自由组合独立工作区窗口**（`threadPopoutStore.ts`、`threadPopoutActions.ts`、`ThreadPopoutHost.tsx`、`ProjectPopoutWindow.tsx`、`DialogWindow.tsx`、`Sidebar.tsx`）：支持同时打开多个独立工作区窗口，每个窗口可自由勾选组合 1 个或多个项目。主侧边栏项目文件夹右键支持「在新独立窗口中打开项目」「添加到已有独立窗口」「显示/移出独立窗口」；独立窗口侧边栏内置「管理项目」勾选面板，单项目紧凑展示、多项目按文件夹分区折叠展示，均保留分组卡片、主会话、嵌套支线/子 Agent 与完整右侧侧聊，互不干扰。
 
 ## 本地构建与安装
 
