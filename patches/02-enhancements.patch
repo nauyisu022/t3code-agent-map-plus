@@ -75,10 +75,10 @@ index 3cff5ae1..0cfe0c3d 100644
      return useThreadPopoutStore.subscribe(cancelIfClosed);
 diff --git a/apps/web/src/components/ProjectPopoutWindow.tsx b/apps/web/src/components/ProjectPopoutWindow.tsx
 new file mode 100644
-index 00000000..a5b7a6c0
+index 00000000..f732914a
 --- /dev/null
 +++ b/apps/web/src/components/ProjectPopoutWindow.tsx
-@@ -0,0 +1,547 @@
+@@ -0,0 +1,550 @@
 +import { APP_DISPLAY_NAME } from "~/branding";
 +import { useBroadcastMode } from "~/hooks/useBroadcastMode";
 +import { getLocalStorageItem, removeLocalStorageItem } from "~/hooks/useLocalStorage";
@@ -131,6 +131,7 @@ index 00000000..a5b7a6c0
 +import { QuitHoldOverlay } from "./QuitHoldOverlay";
 +import ThreadSidebar from "./Sidebar";
 +import { SidebarBrandWidthProbe } from "./sidebar/SidebarChrome";
++import { IsolatedAgentTreesProvider } from "./sidebar/SidebarNestedSubagents";
 +import type { SidebarRouteReveal } from "./sidebar/routeReveal";
 +import { useSidebarStageBackdropVariant } from "./SidebarStageBackdrop";
 +import {
@@ -609,7 +610,9 @@ index 00000000..a5b7a6c0
 +                      }}
 +                      style={windowControlsInsetStyle}
 +                    >
-+                      <ThreadSidebar routeReveal={sidebarRouteReveal} popoutWorkspace={popout} />
++                      <IsolatedAgentTreesProvider>
++                        <ThreadSidebar routeReveal={sidebarRouteReveal} popoutWorkspace={popout} />
++                      </IsolatedAgentTreesProvider>
 +                      <SidebarRail onDoubleClick={resetSidebarWidth} />
 +                    </Sidebar>
 +                    <PopoutSidebarInset>{chatPane}</PopoutSidebarInset>
@@ -627,7 +630,7 @@ index 00000000..a5b7a6c0
 +  );
 +}
 diff --git a/apps/web/src/components/Sidebar.tsx b/apps/web/src/components/Sidebar.tsx
-index cbe663b0..05013a67 100644
+index cbe663b0..1a79cec8 100644
 --- a/apps/web/src/components/Sidebar.tsx
 +++ b/apps/web/src/components/Sidebar.tsx
 @@ -160,6 +160,7 @@ import {
@@ -670,7 +673,7 @@ index cbe663b0..05013a67 100644
  import {
    applySidebarThreadDrop,
    groupSidebarThreadsByProject,
-@@ -273,7 +288,11 @@ import {
+@@ -273,13 +288,17 @@ import {
    SidebarThreadGroup,
    useSidebarOutlines,
  } from "./sidebar/SidebarThreadGroup";
@@ -683,6 +686,13 @@ index cbe663b0..05013a67 100644
  import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
  import { onNavigationBlocked } from "../lib/navigationBlockers";
  import { restoreFocusOnThreadReenter } from "../lib/terminalFocus";
+ import { SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
+ import { SidebarProjectScopeMenu } from "./sidebar/SidebarProjectScopeMenu";
+-import { openSideChatsUnder, setAllAgentTreesExpanded } from "./sidebar/SidebarNestedSubagents";
++import { openSideChatsUnder, useAgentTreeActions } from "./sidebar/SidebarNestedSubagents";
+ import {
+   composerDraftHasUserContent,
+   DraftId,
 @@ -420,7 +439,7 @@ const EMPTY_THREADS: readonly EnvironmentThreadShell[] = [];
  const EMPTY_DRAFT_IDS: readonly DraftId[] = [];
  
@@ -692,7 +702,86 @@ index cbe663b0..05013a67 100644
  const SETTLED_SHELF_EXPANDED_KEY = "t3code:sidebar:settled-expanded";
  const SNOOZED_SHELF_EXPANDED_KEY = "t3code:sidebar:snoozed-expanded";
  const WORKING_SHELF_EXPANDED_KEY = "t3code:sidebar:working-expanded";
-@@ -1022,9 +1041,16 @@ function readRouteThreadKey(router: AnyRouter): string | null {
+@@ -548,6 +567,8 @@ function useSidebarThreads(input: {
+   readonly folderGroups: readonly SidebarProjectSnapshot[] | null;
+   // Keeps folders with no active threads, so a project the user filtered to or pinned can start one.
+   readonly keepEmptyFolders: (group: SidebarProjectSnapshot) => boolean;
++  /** When true, shelf and project folder expand/collapse state stays local to this window. */
++  readonly isolatedExpansion?: boolean | undefined;
+ }) {
+   const {
+     projectScopeKey,
+@@ -561,6 +582,7 @@ function useSidebarThreads(input: {
+     departingThreadKey,
+     folderGroups,
+     keepEmptyFolders: keepEmpty,
++    isolatedExpansion = false,
+   } = input;
+   const shelfRouteThreadKey = routeRowThreadKey === departingThreadKey ? null : routeRowThreadKey;
+   // Folders already separate the work, so boring mode has no Working shelf.
+@@ -572,24 +594,56 @@ function useSidebarThreads(input: {
+   );
+   // Minute-quantized clocks would delay second-precise snooze wakes by up to a minute.
+   const snoozeWakeClock = useSnoozeWakeClock(threads);
+-  const [settledShelfExpanded, setSettledShelfExpanded] = useLocalStorage(
++  const [persistedSettledExpanded, setPersistedSettledExpanded] = useLocalStorage(
+     SETTLED_SHELF_EXPANDED_KEY,
+     false,
+     Schema.Boolean,
+   );
+-  const [snoozedShelfExpanded, setSnoozedShelfExpanded] = useLocalStorage(
++  const [persistedSnoozedExpanded, setPersistedSnoozedExpanded] = useLocalStorage(
+     SNOOZED_SHELF_EXPANDED_KEY,
+     false,
+     Schema.Boolean,
+   );
+-  const [workingShelfExpanded, setWorkingShelfExpanded] = useLocalStorage(
++  const [persistedWorkingExpanded, setPersistedWorkingExpanded] = useLocalStorage(
+     WORKING_SHELF_EXPANDED_KEY,
+     false,
+     Schema.Boolean,
+   );
++  const [localSettledExpanded, setLocalSettledExpanded] = useState(false);
++  const [localSnoozedExpanded, setLocalSnoozedExpanded] = useState(false);
++  const [localWorkingExpanded, setLocalWorkingExpanded] = useState(false);
++  const settledShelfExpanded = isolatedExpansion ? localSettledExpanded : persistedSettledExpanded;
++  const setSettledShelfExpanded = isolatedExpansion
++    ? setLocalSettledExpanded
++    : setPersistedSettledExpanded;
++  const snoozedShelfExpanded = isolatedExpansion ? localSnoozedExpanded : persistedSnoozedExpanded;
++  const setSnoozedShelfExpanded = isolatedExpansion
++    ? setLocalSnoozedExpanded
++    : setPersistedSnoozedExpanded;
++  const workingShelfExpanded = isolatedExpansion ? localWorkingExpanded : persistedWorkingExpanded;
++  const setWorkingShelfExpanded = isolatedExpansion
++    ? setLocalWorkingExpanded
++    : setPersistedWorkingExpanded;
+   // Shared with the old per-project sidebar, so folders keep their open state.
+-  const projectExpandedById = useUiStateStore((store) => store.projectExpandedById);
+-  const setProjectExpanded = useUiStateStore((store) => store.setProjectExpanded);
++  const persistedProjectExpandedById = useUiStateStore((store) => store.projectExpandedById);
++  const setPersistedProjectExpanded = useUiStateStore((store) => store.setProjectExpanded);
++  const [localProjectExpandedById, setLocalProjectExpandedById] = useState<Record<string, boolean>>(
++    {},
++  );
++  const projectExpandedById = isolatedExpansion
++    ? localProjectExpandedById
++    : persistedProjectExpandedById;
++  const setProjectExpanded = (keys: readonly string[], expanded: boolean) => {
++    if (isolatedExpansion) {
++      setLocalProjectExpandedById((current) => {
++        const next = { ...current };
++        for (const key of keys) next[key] = expanded;
++        return next;
++      });
++      return;
++    }
++    setPersistedProjectExpanded(keys, expanded);
++  };
+   const [showAllFolderKeys, setShowAllFolderKeys] = useState<ReadonlySet<string>>(() => new Set());
+   const [settledTail, setSettledTail] = useState({
+     scopeKey: projectScopeKey,
+@@ -1022,9 +1076,16 @@ function readRouteThreadKey(router: AnyRouter): string | null {
    return ref === null ? null : scopedThreadKey(ref);
  }
  
@@ -710,7 +799,7 @@ index cbe663b0..05013a67 100644
    const excludedIds = useUiStateStore((store) => store.sidebarExcludedEnvironmentIds);
    const excludedEnvironmentIds = new Set(excludedIds);
    const {
-@@ -1064,6 +1090,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -1064,6 +1125,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
      markThreadUnread,
      archiveThread,
      deleteThread,
@@ -718,7 +807,7 @@ index cbe663b0..05013a67 100644
    } = useThreadActions();
    const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
      reportFailure: false,
-@@ -1142,8 +1169,45 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -1142,8 +1204,45 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
    );
    const environmentMachineById = useEnvironmentMachines();
    const projectGroupsRef = useRef(projectGroups);
@@ -766,7 +855,7 @@ index cbe663b0..05013a67 100644
    const allProjectSnapshotsReady = useAllEnvironmentProjectSnapshotsReady();
    const allProjectConfigsReady = useAtomValue(environmentProjects.projectConfigsReadyAtom);
    // Hold dropped rows until server placement is confirmed; block another pickup from replacing the hold.
-@@ -1308,7 +1372,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -1308,7 +1407,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
          );
    // A thread of an archived or missing project has no scope to add, so all projects show.
    const widenedProjectScopeKeys =
@@ -775,7 +864,7 @@ index cbe663b0..05013a67 100644
        ? null
        : revealProjectGroup === undefined
          ? []
-@@ -1448,11 +1512,55 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -1448,11 +1547,55 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
        const api = readLocalApi();
        if (!api) return;
        void (async () => {
@@ -832,7 +921,7 @@ index cbe663b0..05013a67 100644
                ...(canPinProject(group)
                  ? [
                      group.pinned
-@@ -1466,11 +1574,59 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -1466,11 +1609,59 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
              source,
            ),
          );
@@ -893,8 +982,11 @@ index cbe663b0..05013a67 100644
            case "copy-path":
              copyPathToClipboard(group.workspaceRoot, { path: group.workspaceRoot });
              return;
-@@ -1544,6 +1700,25 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -1542,8 +1733,28 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+       : null,
+     keepEmptyFolders: (group) =>
        scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
++    isolatedExpansion: popoutWorkspace !== undefined,
    });
  
 +  const allThreadShells = useThreadShells();
@@ -919,7 +1011,7 @@ index cbe663b0..05013a67 100644
    const setThreadGroups = useSetThreadGroups();
    const {
      outlines,
-@@ -1555,7 +1730,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -1555,7 +1766,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
    } = useSidebarOutlines({
      sections: [
        ["pinned", pinnedThreads],
@@ -932,7 +1024,26 @@ index cbe663b0..05013a67 100644
        ["working", workingShelfExpanded ? visibleWorkingThreads : []],
        ["snoozed", snoozedShelfExpanded ? visibleSnoozedThreads : []],
        ["settled", settledShelfExpanded ? renderedSettledThreads : []],
-@@ -2033,14 +2212,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -1564,7 +1779,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+     threadKeys: allOrderedThreadKeys,
+     settledThreads,
+     loadedThreads: threads,
++    isolated: popoutWorkspace !== undefined,
+   });
++  const { setAllExpanded: setAllAgentTreesExpandedInWindow } = useAgentTreeActions();
+   const handleExpandAll = (expanded: boolean) => {
+     setSectionsExpanded(expanded);
+     // Groups in closed sections too, so opening a section later shows the same choice.
+@@ -1572,7 +1789,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+       new Set(searchableThreads.flatMap((thread) => (thread.group ? [thread.group.id] : []))),
+       !expanded,
+     );
+-    setAllAgentTreesExpanded(expanded);
++    setAllAgentTreesExpandedInWindow(expanded);
+   };
+   const pinnedByGroup = pinnedThreadsByGroup(threads);
+   const groupPinTargets = (outline: Parameters<typeof SidebarThreadGroup>[0]["outline"]) =>
+@@ -2033,14 +2250,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
    };
    const attemptSettleStable = useStableCallback(attemptSettle);
    // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers this sidebar's settle handler in the module-level settleAndAdvance registry
@@ -955,7 +1066,7 @@ index cbe663b0..05013a67 100644
    const settleThreads = (threadKeys: readonly string[]) => {
      const coSettlingKeys = new Set(threadKeys);
      for (const threadKey of threadKeys) {
-@@ -3018,7 +3203,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -3018,7 +3241,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
      },
    );
    // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers this sidebar's snooze handler in the module-level snoozeAndAdvance registry
@@ -967,7 +1078,7 @@ index cbe663b0..05013a67 100644
  
    const snoozeThreads = async (
      selectedThreads: readonly EnvironmentThreadShell[],
-@@ -3744,11 +3932,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -3744,11 +3970,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
      };
      const onCaptureKeyDown = (event: KeyboardEvent) => onWindowKeyDown(event, true);
      const onBubbleKeyDown = (event: KeyboardEvent) => onWindowKeyDown(event, false);
@@ -983,7 +1094,7 @@ index cbe663b0..05013a67 100644
      };
    }, [
      draftIdByRowKey,
-@@ -3756,6 +3944,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -3756,6 +3982,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
      navigateToDraft,
      navigateToThread,
      orderedRowKeys,
@@ -991,7 +1102,7 @@ index cbe663b0..05013a67 100644
      routeRowKey,
      shortcutPanelRef,
      threadByKey,
-@@ -3815,9 +4004,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -3815,9 +4042,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
      shortcutLabelForCommand(keybindings, "chat.new") ??
      (canReuseCurrentProject ? shortcutLabelForCommand(keybindings, "chat.newLocal") : undefined);
    const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
@@ -1009,7 +1120,7 @@ index cbe663b0..05013a67 100644
        <SidebarContent
          ref={sidebarContentRef}
          className={cn(
-@@ -3882,7 +4078,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -3882,7 +4116,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                searchHighlight={searchHighlight}
                onClearSearch={clearThreadSearch}
              />
@@ -1029,7 +1140,7 @@ index cbe663b0..05013a67 100644
                <div className="mt-1 flex px-2">
                  <SharedTooltipTrigger
                    label={<T>Show all projects</T>}
-@@ -4126,6 +4333,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -4126,6 +4371,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                            }
                            thread={thread}
                            variant={rowVariant}
@@ -1037,7 +1148,7 @@ index cbe663b0..05013a67 100644
                            lastInGroup={
                              outline?.collapsed === true || outline?.members.at(-1) === thread
                            }
-@@ -4218,6 +4426,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -4218,6 +4464,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                            onUnpin={attemptUnpin}
                            onAcknowledgeWoke={acknowledgeWoke}
                            onFileDropThreads={handleFileDrop}
@@ -1045,7 +1156,7 @@ index cbe663b0..05013a67 100644
                          />
                        );
                      };
-@@ -4240,88 +4449,98 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -4240,88 +4487,98 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                          onFileDropDraft={handleFileDrop}
                        />,
                      ];
@@ -1221,7 +1332,7 @@ index cbe663b0..05013a67 100644
                          );
                          continue;
                        }
-@@ -4342,6 +4561,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -4342,6 +4599,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                group={folder.group}
                                collapsed={folder.collapsed}
                                hiddenThreads={folder.hiddenThreads}
@@ -1230,7 +1341,7 @@ index cbe663b0..05013a67 100644
                                onDragProject={manualProjectOrder ? setDraggedProjectKey : undefined}
                                draggedProject={draggedProject}
                                onDropProject={dropProject}
-@@ -4350,8 +4571,27 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -4350,8 +4609,27 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                onContextMenu={handleProjectFolderContextMenu}
                              />,
                            );
@@ -1259,7 +1370,7 @@ index cbe663b0..05013a67 100644
                            }
                            if (showMore || folder.canShowLess) {
                              items.push(
-@@ -4368,10 +4608,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -4368,10 +4646,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                    }
                                    className={REVEAL_ROW_CLASS_NAME}
                                  >
@@ -1276,7 +1387,7 @@ index cbe663b0..05013a67 100644
                                    {showMore
                                      ? gt`${plural(
                                          { count: folder.hiddenThreads.length },
-@@ -4542,7 +4784,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -4542,7 +4822,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
            ) : null}
          </SidebarGroup>
        </SidebarContent>
@@ -1746,7 +1857,7 @@ index ad171932..5ae23f59 100644
    );
  }
 diff --git a/apps/web/src/components/sidebar/SidebarNestedSubagents.tsx b/apps/web/src/components/sidebar/SidebarNestedSubagents.tsx
-index 81ab3cfc..69e66f40 100644
+index 81ab3cfc..3fbd6772 100644
 --- a/apps/web/src/components/sidebar/SidebarNestedSubagents.tsx
 +++ b/apps/web/src/components/sidebar/SidebarNestedSubagents.tsx
 @@ -1,13 +1,17 @@
@@ -1768,12 +1879,20 @@ index 81ab3cfc..69e66f40 100644
  import {
    BotIcon,
    CheckIcon,
-@@ -21,15 +25,23 @@ import {
+@@ -21,15 +25,31 @@ import {
    Undo2Icon,
    UnplugIcon,
  } from "lucide-react";
 -import { useState } from "react";
-+import { useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
++import {
++  createContext,
++  useContext,
++  useState,
++  type Dispatch,
++  type MouseEvent as ReactMouseEvent,
++  type ReactNode,
++  type SetStateAction,
++} from "react";
  
 +import { contextMenuSourceOf } from "~/contextMenuSource";
  import { useLocalStorage, writeLocalStorageValue } from "~/hooks/useLocalStorage";
@@ -1796,7 +1915,7 @@ index 81ab3cfc..69e66f40 100644
  import { buildThreadRouteParams } from "~/threadRoutes";
  import { useUiStateStore } from "~/uiStateStore";
  import { resolveThreadLastVisitedAt } from "../Sidebar.logic";
-@@ -37,6 +49,9 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+@@ -37,6 +57,9 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
  
  /** Settles or un-settles a side chat. Absent while its server cannot. */
  type SetSettled = ((threadRef: ScopedThreadRef, settled: boolean) => void) | undefined;
@@ -1806,7 +1925,27 @@ index 81ab3cfc..69e66f40 100644
  
  // ponytail: fixed cap of 3 subagents, like @nathanclark's design; make it a setting if asked.
  const VISIBLE = 3;
-@@ -65,6 +80,44 @@ export function setAllAgentTreesExpanded(expanded: boolean) {
+@@ -56,6 +79,19 @@ const AgentTrees = Schema.Struct({
+ type AgentTrees = typeof AgentTrees.Type;
+ const DEFAULT_AGENT_TREES: AgentTrees = { all: null, byKey: {} };
+ 
++interface AgentTreesContextValue {
++  readonly trees: AgentTrees;
++  readonly setTrees: Dispatch<SetStateAction<AgentTrees>>;
++}
++
++const AgentTreesContext = createContext<AgentTreesContextValue | null>(null);
++
++/** Isolates nested side-chat/subagent expand-collapse state to the current pop-out window. */
++export function IsolatedAgentTreesProvider({ children }: { readonly children: ReactNode }) {
++  const [trees, setTrees] = useState<AgentTrees>(DEFAULT_AGENT_TREES);
++  return <AgentTreesContext value={{ trees, setTrees }}>{children}</AgentTreesContext>;
++}
++
+ export function setAllAgentTreesExpanded(expanded: boolean) {
+   writeLocalStorageValue(
+     AGENT_TREES_KEY,
+@@ -65,6 +101,67 @@ export function setAllAgentTreesExpanded(expanded: boolean) {
    );
  }
  
@@ -1817,6 +1956,29 @@ index 81ab3cfc..69e66f40 100644
 +    DEFAULT_AGENT_TREES,
 +    AgentTrees,
 +  );
++}
++
++export function useAgentTreeActions() {
++  const isolated = useContext(AgentTreesContext);
++  return {
++    setAllExpanded: (expanded: boolean) => {
++      if (isolated) {
++        isolated.setTrees({ all: expanded, byKey: {} });
++        return;
++      }
++      setAllAgentTreesExpanded(expanded);
++    },
++    collapseOthers: (keepKeys: ReadonlyArray<string>) => {
++      if (isolated) {
++        isolated.setTrees({
++          all: false,
++          byKey: Object.fromEntries(keepKeys.map((key) => [key, true])),
++        });
++        return;
++      }
++      collapseOtherAgentTrees(keepKeys);
++    },
++  };
 +}
 +
 +function summarizeTreeMeta(nodes: ReadonlyArray<ChildNode<EnvironmentThreadShell>>): {
@@ -1851,7 +2013,23 @@ index 81ab3cfc..69e66f40 100644
  interface ChildNode<T> {
    readonly shell: T;
    readonly children: ReadonlyArray<ChildNode<T>>;
-@@ -136,14 +189,21 @@ function ChildrenToggle(props: {
+@@ -113,7 +210,14 @@ export function openSideChatsUnder<
+ }
+ 
+ function useAgentTrees() {
+-  const [trees, setTrees] = useLocalStorage(AGENT_TREES_KEY, DEFAULT_AGENT_TREES, AgentTrees);
++  const isolated = useContext(AgentTreesContext);
++  const [storedTrees, setStoredTrees] = useLocalStorage(
++    AGENT_TREES_KEY,
++    DEFAULT_AGENT_TREES,
++    AgentTrees,
++  );
++  const trees = isolated ? isolated.trees : storedTrees;
++  const setTrees = isolated ? isolated.setTrees : setStoredTrees;
+   return {
+     /** Until the user chooses, a list is open while it has something that is not settled. */
+     isOpen: (key: string, nodes: ReadonlyArray<ChildNode<unknown>>) =>
+@@ -136,14 +240,21 @@ function ChildrenToggle(props: {
    readonly expanded: boolean;
    readonly onToggle: () => void;
    readonly className?: string | undefined;
@@ -1874,7 +2052,7 @@ index 81ab3cfc..69e66f40 100644
        onClick={(event) => {
          // Inside a session row, a click would also open the session.
          event.stopPropagation();
-@@ -151,14 +211,54 @@ function ChildrenToggle(props: {
+@@ -151,14 +262,54 @@ function ChildrenToggle(props: {
        }}
        className={cn(
          "absolute inset-y-0 start-0 z-20 flex w-4 cursor-pointer items-center rounded-md text-icon-muted outline-none hover:bg-sidebar-row-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
@@ -1930,7 +2108,7 @@ index 81ab3cfc..69e66f40 100644
  /** The chevron on a session row. Sessions without side chats or subagents have none. */
  export function SidebarSubagentsToggle({
    threadRef,
-@@ -174,6 +274,7 @@ export function SidebarSubagentsToggle({
+@@ -174,6 +325,7 @@ export function SidebarSubagentsToggle({
    if (nodes.length === 0) return null;
    const threadKey = scopedThreadKey(threadRef);
    const expanded = isOpen(threadKey, nodes);
@@ -1938,7 +2116,7 @@ index 81ab3cfc..69e66f40 100644
    return (
      <ChildrenToggle
        rowId={threadKey}
-@@ -181,6 +282,8 @@ export function SidebarSubagentsToggle({
+@@ -181,6 +333,8 @@ export function SidebarSubagentsToggle({
        expanded={expanded}
        onToggle={() => setExpanded(threadKey, !expanded)}
        className={className}
@@ -1947,7 +2125,7 @@ index 81ab3cfc..69e66f40 100644
      />
    );
  }
-@@ -192,9 +295,19 @@ export function SidebarSubagentsToggle({
+@@ -192,9 +346,19 @@ export function SidebarSubagentsToggle({
  export function SidebarNestedSubagents({
    threadRef,
    onSetSettled,
@@ -1967,7 +2145,7 @@ index 81ab3cfc..69e66f40 100644
  }) {
    const { isOpen } = useAgentTrees();
    const nodes = childThreadTree(threadRef.threadId, useChildThreadFamily(threadRef));
-@@ -207,6 +320,9 @@ export function SidebarNestedSubagents({
+@@ -207,6 +371,9 @@ export function SidebarNestedSubagents({
        parentRow={threadKey}
        inSettled={false}
        onSetSettled={onSetSettled}
@@ -1977,7 +2155,7 @@ index 81ab3cfc..69e66f40 100644
      />
    );
  }
-@@ -220,9 +336,23 @@ interface ChildListProps {
+@@ -220,9 +387,23 @@ interface ChildListProps {
    /** The user already opened the settled row above, so nothing here hides again. */
    readonly inSettled: boolean;
    readonly onSetSettled: SetSettled;
@@ -2002,7 +2180,7 @@ index 81ab3cfc..69e66f40 100644
    const gt = useGT();
    const { isChosen } = useAgentTrees();
    const [settledOpen, setSettledOpen] = useState(false);
-@@ -231,13 +361,16 @@ function ChildList({ nodes, ownerKey, parentRow, inSettled, onSetSettled }: Chil
+@@ -231,13 +412,16 @@ function ChildList({ nodes, ownerKey, parentRow, inSettled, onSetSettled }: Chil
    const sideChats = current.filter((node) => node.shell.lineage.sideChat === true).length;
    const settledRow = `${parentRow}:settled`;
    return (
@@ -2020,7 +2198,7 @@ index 81ab3cfc..69e66f40 100644
        />
        {settled.length > 0 ? (
          <li>
-@@ -255,13 +388,16 @@ function ChildList({ nodes, ownerKey, parentRow, inSettled, onSetSettled }: Chil
+@@ -255,13 +439,16 @@ function ChildList({ nodes, ownerKey, parentRow, inSettled, onSetSettled }: Chil
              <span>{gt`${{ count: settled.length }} settled`}</span>
            </button>
            {settledOpen ? (
@@ -2038,7 +2216,7 @@ index 81ab3cfc..69e66f40 100644
                />
              </ul>
            ) : null}
-@@ -278,6 +414,11 @@ function ChildRows(props: {
+@@ -278,6 +465,11 @@ function ChildRows(props: {
    readonly parentRow: string;
    readonly inSettled: boolean;
    readonly onSetSettled: SetSettled;
@@ -2050,7 +2228,7 @@ index 81ab3cfc..69e66f40 100644
  }) {
    const gt = useGT();
    const [extra, setExtra] = useState(0);
-@@ -285,13 +426,21 @@ function ChildRows(props: {
+@@ -285,13 +477,21 @@ function ChildRows(props: {
    const hidden = props.nodes.length - shown.length;
    return (
      <>
@@ -2073,7 +2251,7 @@ index 81ab3cfc..69e66f40 100644
          />
        ))}
        {hidden > 0 ? (
-@@ -311,56 +460,168 @@ function ChildRows(props: {
+@@ -311,56 +511,169 @@ function ChildRows(props: {
    );
  }
  
@@ -2148,6 +2326,7 @@ index 81ab3cfc..69e66f40 100644
 +  const messages = useMessages();
    const navigate = useNavigate();
    const { isOpen, setExpanded } = useAgentTrees();
++  const { collapseOthers } = useAgentTreeActions();
    const ref = scopeThreadRef(shell.environmentId, shell.id);
    const key = scopedThreadKey(ref);
    const rowId = `agent:${key}`;
@@ -2237,7 +2416,7 @@ index 81ab3cfc..69e66f40 100644
 +            ancestorId = ancestorShell?.lineage.parentThreadId ?? null;
 +            depth++;
 +          }
-+          collapseOtherAgentTrees([...keep]);
++          collapseOthers([...keep]);
 +          break;
 +        }
 +        case "delete":
@@ -2258,7 +2437,7 @@ index 81ab3cfc..69e66f40 100644
          )}
        >
          {children.length > 0 ? (
-@@ -375,31 +636,38 @@ function ChildRow({
+@@ -375,31 +688,38 @@ function ChildRow({
            type="button"
            data-sidebar-row={rowId}
            data-sidebar-parent={parentRow}
@@ -2308,7 +2487,7 @@ index 81ab3cfc..69e66f40 100644
                {status}
              </span>
            ) : (
-@@ -431,6 +699,9 @@ function ChildRow({
+@@ -431,6 +751,9 @@ function ChildRow({
            parentRow={rowId}
            inSettled={inSettled}
            onSetSettled={onSetSettled}
@@ -2318,7 +2497,7 @@ index 81ab3cfc..69e66f40 100644
          />
        ) : null}
      </li>
-@@ -441,9 +712,11 @@ function ChildRow({
+@@ -441,9 +764,11 @@ function ChildRow({
  function ChildStatus({
    shell,
    threadKey,
@@ -2330,7 +2509,7 @@ index 81ab3cfc..69e66f40 100644
  }) {
    const gt = useGT();
    const localLastVisitedAt = useUiStateStore((state) => state.threadLastVisitedAtById[threadKey]);
-@@ -492,7 +765,9 @@ function ChildStatus({
+@@ -492,7 +817,9 @@ function ChildStatus({
            : [null, "", ""];
      }
    })();
@@ -2403,7 +2582,7 @@ index f6456a70..17e99413 100644
            ) : null}
          </span>
 diff --git a/apps/web/src/components/sidebar/SidebarThreadGroup.tsx b/apps/web/src/components/sidebar/SidebarThreadGroup.tsx
-index 17d5a95c..0a5c1cb1 100644
+index 17d5a95c..3d0fc932 100644
 --- a/apps/web/src/components/sidebar/SidebarThreadGroup.tsx
 +++ b/apps/web/src/components/sidebar/SidebarThreadGroup.tsx
 @@ -37,6 +37,7 @@ import {
@@ -2462,7 +2641,27 @@ index 17d5a95c..0a5c1cb1 100644
    readonly routeKey: string | null;
    /** Every thread key the sections list, in order. */
    readonly threadKeys: readonly string[];
-@@ -357,19 +361,23 @@ export function SidebarThreadGroup(props: {
+@@ -203,13 +207,18 @@ export function useSidebarOutlines(input: {
+   readonly settledThreads: readonly Thread[];
+   /** Every loaded thread, so a heading finds its group's icon in a closed section. */
+   readonly loadedThreads: readonly Thread[];
++  /** When true, group expand/collapse state stays local to this window. */
++  readonly isolated?: boolean | undefined;
+ }) {
+   const { routeKey, threadKeys } = input;
+-  const [stored, setStored] = useLocalStorage(
++  const [persistedStored, setPersistedStored] = useLocalStorage(
+     COLLAPSED_GROUPS_KEY,
+     NO_COLLAPSED_GROUPS,
+     CollapsedGroupIds,
+   );
++  const [localStored, setLocalStored] = useState<readonly string[]>(NO_COLLAPSED_GROUPS);
++  const stored = input.isolated ? localStored : persistedStored;
++  const setStored = input.isolated ? setLocalStored : setPersistedStored;
+   const toggleGroup = (section: SidebarSection, groupId: string) => {
+     const key = collapseKey(section, groupId);
+     // The list can hide a group's threads, so ids it does not show stay saved. The cap bounds storage.
+@@ -357,19 +366,23 @@ export function SidebarThreadGroup(props: {
        else row.style.setProperty(SIDEBAR_GROUP_DRAG_OFFSET, `${offset}px`);
      }
    }, [members, node, offset]);
@@ -2494,7 +2693,7 @@ index 17d5a95c..0a5c1cb1 100644
        )}
        style={{
          transform: props.contextDrag ? undefined : CSS.Translate.toString(transform),
-@@ -398,22 +406,35 @@ export function SidebarThreadGroup(props: {
+@@ -398,22 +411,35 @@ export function SidebarThreadGroup(props: {
          type="button"
          data-sidebar-row={id}
          data-sidebar-parent={
@@ -2538,7 +2737,7 @@ index 17d5a95c..0a5c1cb1 100644
          <SharedTooltipTrigger
            render={
              <span
-@@ -481,7 +502,7 @@ export function SidebarThreadGroup(props: {
+@@ -481,7 +507,7 @@ export function SidebarThreadGroup(props: {
          {/* Sits over the count, which hides while this shows. The open menu takes the hover. */}
          <span
            className={cn(
