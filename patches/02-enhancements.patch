@@ -1,5 +1,5 @@
 diff --git a/apps/web/src/components/ChatView.tsx b/apps/web/src/components/ChatView.tsx
-index 109a2f6e..525d5b61 100644
+index 109a2f6e..aa281785 100644
 --- a/apps/web/src/components/ChatView.tsx
 +++ b/apps/web/src/components/ChatView.tsx
 @@ -239,7 +239,6 @@ import { PopoverCreateHandle } from "./ui/popover";
@@ -42,6 +42,17 @@ index 109a2f6e..525d5b61 100644
      canOperateThread &&
      activeThread?.lineage.sideChat !== true &&
      !isSubagentThread &&
+@@ -3554,9 +3546,7 @@ export default function ChatView(props: ChatViewProps) {
+           ? gt`Side chats are not ready yet. Try again in a moment.`
+           : serverConfig.environment.capabilities.sideChats !== true
+             ? gt`Update this environment's T3 Code server to use side chats.`
+-            : poppedOut
+-              ? gt`Return to the main window to start a side chat.`
+-              : sideChatsOffered && !isServerThread
++            : sideChatsOffered && !isServerThread
+                 ? gt`Side chats start after the first message.`
+                 : sideChat.available &&
+                     orchestrationV2WorktreePending(
 diff --git a/apps/web/src/components/DialogWindow.tsx b/apps/web/src/components/DialogWindow.tsx
 index 3cff5ae1..0cfe0c3d 100644
 --- a/apps/web/src/components/DialogWindow.tsx
@@ -2973,6 +2984,37 @@ index 7102f8d4..97ba943a 100644
          >
            <T3Wordmark className="size-3.5 shrink-0 self-center text-foreground" aria-hidden />
            {/* oxlint-disable-next-line t3code/no-untranslated-copy -- build name */}
+diff --git a/apps/web/src/hooks/useProactivePanels.ts b/apps/web/src/hooks/useProactivePanels.ts
+index bd623277..24dd07cb 100644
+--- a/apps/web/src/hooks/useProactivePanels.ts
++++ b/apps/web/src/hooks/useProactivePanels.ts
+@@ -64,7 +64,6 @@ export function useProactivePanels(input: {
+   const {
+     threadRef,
+     enabled: proactivePanelsEnabledSetting,
+-    poppedOut,
+     settingsHydrated: clientSettingsHydrated,
+     threadDetailLoading,
+     runningTurnId: activeRunningTurnId,
+@@ -186,9 +185,8 @@ export function useProactivePanels(input: {
+         {
+           kind: "subagents",
+           key: proactiveSubagentsKey,
+-          // A pop-out shows no conversation tabs, and a child in its own window leaves a placeholder here.
++          // A child in its own window leaves a placeholder here.
+           activeThreadYields:
+-            poppedOut ||
+             (activeChildRef !== null && isThreadPoppedOut(activeChildRef)) ||
+             (activeThreadKind !== null && sideThreadComposer(activeThreadKind) === "read-only"),
+         },
+@@ -292,7 +290,6 @@ export function useProactivePanels(input: {
+     latestRunSettled,
+     linkedThreadPullRequest,
+     onDiffPanelOpen,
+-    poppedOut,
+     proactivePanelsEnabledSetting,
+     proactivePullRequestsKey,
+     proactiveActiveSubagentsKey,
 diff --git a/apps/web/src/hooks/useShownThreadRouteTarget.ts b/apps/web/src/hooks/useShownThreadRouteTarget.ts
 index 754b53f5..701ca759 100644
 --- a/apps/web/src/hooks/useShownThreadRouteTarget.ts
