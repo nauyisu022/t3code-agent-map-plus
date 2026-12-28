@@ -58,6 +58,7 @@ for patch in "$ROOT_DIR"/patches/*.patch; do
 done
 
 echo "==> Installing dependencies..."
+export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 (cd "$WORK_DIR" && pnpm install --frozen-lockfile)
 
 echo "==> Building apps/web..."
