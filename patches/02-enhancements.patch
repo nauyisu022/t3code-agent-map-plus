@@ -1,0 +1,1114 @@
+diff --git a/apps/web/src/components/Sidebar.tsx b/apps/web/src/components/Sidebar.tsx
+index cbe663b0..efa6f812 100644
+--- a/apps/web/src/components/Sidebar.tsx
++++ b/apps/web/src/components/Sidebar.tsx
+@@ -1064,6 +1064,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+     markThreadUnread,
+     archiveThread,
+     deleteThread,
++    confirmAndDeleteThread,
+   } = useThreadActions();
+   const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
+     reportFailure: false,
+@@ -1555,7 +1556,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+   } = useSidebarOutlines({
+     sections: [
+       ["pinned", pinnedThreads],
+-      ["active", projectFolders === null ? activeThreads : []],
++      ...(projectFolders === null
++        ? ([["active", activeThreads]] as const)
++        : projectFolders.map(
++            (folder) => ["active", folder.threads, folder.group.projectKey] as const,
++          )),
+       ["working", workingShelfExpanded ? visibleWorkingThreads : []],
+       ["snoozed", snoozedShelfExpanded ? visibleSnoozedThreads : []],
+       ["settled", settledShelfExpanded ? renderedSettledThreads : []],
+@@ -4126,6 +4131,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+                           }
+                           thread={thread}
+                           variant={rowVariant}
++                          compactOutline={boringSidebarEnabled && !folderRowsMultiline}
+                           lastInGroup={
+                             outline?.collapsed === true || outline?.members.at(-1) === thread
+                           }
+@@ -4218,6 +4224,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+                           onUnpin={attemptUnpin}
+                           onAcknowledgeWoke={acknowledgeWoke}
+                           onFileDropThreads={handleFileDrop}
++                          onDeleteSideChat={(childRef) => void confirmAndDeleteThread(childRef)}
+                         />
+                       );
+                     };
+@@ -4240,88 +4247,98 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+                         onFileDropDraft={handleFileDrop}
+                       />,
+                     ];
++                    const renderGroupHeading = (
++                      outline: Parameters<typeof SidebarThreadGroup>[0]["outline"],
++                      draggable: boolean,
++                    ) => {
++                      const pinTargets = groupPinTargets(outline);
++                      return (
++                        <SidebarThreadGroup
++                          key={outline.id}
++                          outline={outline}
++                          tint={groupTintEnabled ? groupIconColor(outline.group.icon) : undefined}
++                          canEdit={canOperateThreads(outline.members)}
++                          canSettle={canOperateThreads(outline.members, true)}
++                          canPin={
++                            pinTargets.length > 0 &&
++                            pinTargets.every((member) =>
++                              serverConfigs.has(member.environmentId),
++                            ) &&
++                            canOperateThreads(pinTargets)
++                          }
++                          onPin={pinThreadGroup}
++                          contextDrag={isContextDrag}
++                          draggable={draggable}
++                          timestampFormat={timestampFormat}
++                          onSnooze={(choice) => void snoozeThreads(outline.members, choice)}
++                          onWake={() => {
++                            if (!checkThreadOperations(outline.members, true, messages)) return;
++                            for (const member of outline.members)
++                              attemptUnsnooze(scopeThreadRef(member.environmentId, member.id));
++                          }}
++                          onToggle={() => toggleGroup(outline.section, outline.group.id)}
++                          onSettle={() => {
++                            if (!checkThreadOperations(outline.members, true, messages)) return;
++                            if (outline.section === "settled") {
++                              for (const member of outline.members)
++                                attemptUnsettle(scopeThreadRef(member.environmentId, member.id));
++                            } else {
++                              settleThreads(outline.members.map(threadShellKey));
++                            }
++                          }}
++                          newThreadDestinations={() =>
++                            threadGroupDestinations({
++                              members: threads.filter(
++                                (t) => t.group?.id === outline.group.id && t.archivedAt === null,
++                              ),
++                              projectLabel: (projectRef) => {
++                                const key =
++                                  `${projectRef.environmentId}:${projectRef.projectId}` as const;
++                                const project = projectByKey.get(key);
++                                return project &&
++                                  project.archivedAt == null &&
++                                  connectedEnvironmentIds.includes(projectRef.environmentId) &&
++                                  readEnvironmentThreadGroupsEnabled(projectRef.environmentId) &&
++                                  readEnvironmentScope(
++                                    projectRef.environmentId,
++                                    AuthOrchestrationOperateScope,
++                                  )
++                                  ? (projectDisplayNameByKey.get(key) ?? project.title)
++                                  : null;
++                              },
++                              environmentLabel: (environmentId) =>
++                                environmentLabelById.get(environmentId) ?? null,
++                            })
++                          }
++                          onNewThread={(projectRef) => {
++                            if (isMobile) setOpenMobile(false);
++                            void handleNewThread(projectRef, { group: outline.group });
++                          }}
++                          onEdit={(kind) => {
++                            const members = threads.filter(
++                              (t) => t.group?.id === outline.group.id && t.archivedAt === null,
++                            );
++                            if (checkThreadOperations(members, undefined, messages))
++                              openThreadGroupDialog({
++                                kind,
++                                group: outline.group,
++                                threads: members,
++                              });
++                          }}
++                        />
++                      );
++                    };
+                     for (const item of sidebarListItems) {
+                       if (item.kind === "group") {
++                        if (projectFolders !== null && item.section === "active") continue;
+                         const outline = groupOutlines.get(item.key);
+                         if (!outline) continue;
+-                        const pinTargets = groupPinTargets(outline);
+                         items.push(
+-                          <SidebarThreadGroup
+-                            key={outline.id}
+-                            outline={outline}
+-                            tint={groupTintEnabled ? groupIconColor(outline.group.icon) : undefined}
+-                            canEdit={canOperateThreads(outline.members)}
+-                            canSettle={canOperateThreads(outline.members, true)}
+-                            canPin={
+-                              pinTargets.length > 0 &&
+-                              pinTargets.every((member) =>
+-                                serverConfigs.has(member.environmentId),
+-                              ) &&
+-                              canOperateThreads(pinTargets)
+-                            }
+-                            onPin={pinThreadGroup}
+-                            contextDrag={isContextDrag}
+-                            draggable={
+-                              (item.section === "pinned" || item.section === "active") &&
+-                              optimisticDrop === null
+-                            }
+-                            timestampFormat={timestampFormat}
+-                            onSnooze={(choice) => void snoozeThreads(outline.members, choice)}
+-                            onWake={() => {
+-                              if (!checkThreadOperations(outline.members, true, messages)) return;
+-                              for (const member of outline.members)
+-                                attemptUnsnooze(scopeThreadRef(member.environmentId, member.id));
+-                            }}
+-                            onToggle={() => toggleGroup(outline.section, outline.group.id)}
+-                            onSettle={() => {
+-                              if (!checkThreadOperations(outline.members, true, messages)) return;
+-                              if (outline.section === "settled") {
+-                                for (const member of outline.members)
+-                                  attemptUnsettle(scopeThreadRef(member.environmentId, member.id));
+-                              } else {
+-                                settleThreads(outline.members.map(threadShellKey));
+-                              }
+-                            }}
+-                            newThreadDestinations={() =>
+-                              threadGroupDestinations({
+-                                members: threads.filter(
+-                                  (t) => t.group?.id === outline.group.id && t.archivedAt === null,
+-                                ),
+-                                projectLabel: (projectRef) => {
+-                                  const key =
+-                                    `${projectRef.environmentId}:${projectRef.projectId}` as const;
+-                                  const project = projectByKey.get(key);
+-                                  return project &&
+-                                    project.archivedAt == null &&
+-                                    connectedEnvironmentIds.includes(projectRef.environmentId) &&
+-                                    readEnvironmentThreadGroupsEnabled(projectRef.environmentId) &&
+-                                    readEnvironmentScope(
+-                                      projectRef.environmentId,
+-                                      AuthOrchestrationOperateScope,
+-                                    )
+-                                    ? (projectDisplayNameByKey.get(key) ?? project.title)
+-                                    : null;
+-                                },
+-                                environmentLabel: (environmentId) =>
+-                                  environmentLabelById.get(environmentId) ?? null,
+-                              })
+-                            }
+-                            onNewThread={(projectRef) => {
+-                              if (isMobile) setOpenMobile(false);
+-                              void handleNewThread(projectRef, { group: outline.group });
+-                            }}
+-                            onEdit={(kind) => {
+-                              const members = threads.filter(
+-                                (t) => t.group?.id === outline.group.id && t.archivedAt === null,
+-                              );
+-                              if (checkThreadOperations(members, undefined, messages))
+-                                openThreadGroupDialog({
+-                                  kind,
+-                                  group: outline.group,
+-                                  threads: members,
+-                                });
+-                            }}
+-                          />,
++                          renderGroupHeading(
++                            outline,
++                            (item.section === "pinned" || item.section === "active") &&
++                              optimisticDrop === null,
++                          ),
+                         );
+                         continue;
+                       }
+@@ -4350,8 +4367,27 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+                               onContextMenu={handleProjectFolderContextMenu}
+                             />,
+                           );
++                          const seenGroupIds = new Set<string>();
+                           for (const thread of folder.threads) {
+-                            items.push(renderThreadRow(thread, "active", folderRow));
++                            const threadKey = scopedThreadKey(
++                              scopeThreadRef(thread.environmentId, thread.id),
++                            );
++                            const outline = outlines.get(threadKey);
++                            if (!outline) {
++                              items.push(renderThreadRow(thread, "active", folderRow));
++                              continue;
++                            }
++                            if (seenGroupIds.has(outline.id)) continue;
++                            seenGroupIds.add(outline.id);
++                            items.push(renderGroupHeading(outline, false));
++                            for (const member of outline.members) {
++                              const memberKey = scopedThreadKey(
++                                scopeThreadRef(member.environmentId, member.id),
++                              );
++                              if (!outline.collapsed || memberKey === routeRowThreadKey) {
++                                items.push(renderThreadRow(member, "active", folderRow));
++                              }
++                            }
+                           }
+                           if (showMore || folder.canShowLess) {
+                             items.push(
+diff --git a/apps/web/src/components/chat/SideThreadPane.tsx b/apps/web/src/components/chat/SideThreadPane.tsx
+index 54a8f2a1..82daab05 100644
+--- a/apps/web/src/components/chat/SideThreadPane.tsx
++++ b/apps/web/src/components/chat/SideThreadPane.tsx
+@@ -16,17 +16,29 @@ import {
+ import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+ import { isOrchestrationV2WorkActive } from "@t3tools/contracts/orchestrationV2";
++import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
+ import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
+ import { deriveSubagentElapsedMs } from "@t3tools/shared/orchestrationTiming";
+ import { T, useGT, useMessages } from "gt-react";
+-import { ArrowLeftIcon, ArrowUpRightIcon, SquareIcon, Trash2Icon, XIcon } from "lucide-react";
++import {
++  ArrowLeftIcon,
++  ArrowUpRightIcon,
++  CheckIcon,
++  Link2Icon,
++  SquareIcon,
++  Trash2Icon,
++  XIcon,
++} from "lucide-react";
+ import { useEffect, useState, type ReactNode } from "react";
+ 
+ import { useClosedViewStore } from "../../closedViewStore";
+ import { useComposerDraftStore } from "../../composerDraftStore";
+ import { ComposerHandleContext } from "../../composerHandleContext";
+ import { useClientSettings } from "../../hooks/useSettings";
++import { useThreadActions } from "../../hooks/useThreadActions";
++import { configuredHostedAppUrl } from "../../hostedPairing";
+ import { releaseComposerDraftUploads } from "../../lib/composerDraftUploads";
++import { copyThreadReference } from "../../lib/copyThreadReference";
+ import type { SideChatParentPanel } from "../../lib/sideChatPane";
+ import { readLocalApi } from "../../localApi";
+ import {
+@@ -218,6 +230,7 @@ export default function SideThreadPane(props: {
+     orchestrationEnvironment.stopWorkflow.permissionAtom(parentRef.environmentId),
+   );
+   const deleteThread = useAtomCommand(threadEnvironment.delete, { reportFailure: false });
++  const { settleThread } = useThreadActions();
+   const interruptTurn = useAtomCommand(threadEnvironment.interruptTurn, { reportFailure: false });
+   const stopWorkflowCommand = useAtomCommand(orchestrationEnvironment.stopWorkflow, {
+     reportFailure: false,
+@@ -396,6 +409,40 @@ export default function SideThreadPane(props: {
+             }
+             side="bottom"
+           />
++          <SharedTooltipTrigger
++            render={
++              <Button
++                variant="ghost"
++                size="icon-xs"
++                aria-label={gt`Copy link`}
++                onClick={() =>
++                  void copyThreadReference(
++                    threadChipCopyTarget(threadRef, title, configuredHostedAppUrl(), m),
++                    { notifySuccess: true },
++                  )
++                }
++              >
++                <Link2Icon />
++              </Button>
++            }
++            label={gt`Copy link`}
++            side="bottom"
++          />
++          <SharedTooltipTrigger
++            render={
++              <Button
++                variant="ghost"
++                size="icon-xs"
++                aria-label={gt`Settle thread`}
++                disabled={!canOperate || shell === null || shell.settledOverride === "settled"}
++                onClick={() => void settleThread(threadRef)}
++              >
++                <CheckIcon />
++              </Button>
++            }
++            label={gt`Settle thread`}
++            side="bottom"
++          />
+           <Button
+             variant="ghost"
+             size="icon-xs"
+diff --git a/apps/web/src/components/sidebar/SidebarChrome.tsx b/apps/web/src/components/sidebar/SidebarChrome.tsx
+index ad171932..80c01294 100644
+--- a/apps/web/src/components/sidebar/SidebarChrome.tsx
++++ b/apps/web/src/components/sidebar/SidebarChrome.tsx
+@@ -202,7 +202,7 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
+   );
+ }
+ 
+-function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
++function SidebarBrandMark({ onBackdrop: _onBackdrop }: { onBackdrop: boolean }) {
+   return (
+     <span className="inline-flex min-w-0 items-baseline gap-1 text-sm font-medium tracking-tight">
+       <T3Wordmark aria-hidden className="size-3.5 shrink-0 self-center" />
+@@ -210,14 +210,6 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
+         {/* oxlint-disable-next-line t3code/no-untranslated-copy -- build name */}
+         {"Agent Map"}
+       </span>
+-      <span
+-        className={cn(
+-          "truncate [text-box:trim-both_cap_alphabetic] supports-[text-box:trim-both_cap_alphabetic]:py-1",
+-          onBackdrop ? "text-white/70" : "text-muted-foreground",
+-        )}
+-      >
+-        {"unofficial"}
+-      </span>
+     </span>
+   );
+ }
+diff --git a/apps/web/src/components/sidebar/SidebarNestedSubagents.tsx b/apps/web/src/components/sidebar/SidebarNestedSubagents.tsx
+index 81ab3cfc..15eff55e 100644
+--- a/apps/web/src/components/sidebar/SidebarNestedSubagents.tsx
++++ b/apps/web/src/components/sidebar/SidebarNestedSubagents.tsx
+@@ -1,13 +1,15 @@
+ import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
++import { settlePromise } from "@t3tools/client-runtime/state/runtime";
+ import {
+   hasUnseenCompletion,
+   resolveThreadListRowStatus,
+ } from "@t3tools/client-runtime/state/thread-status";
++import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
+ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+ import { useNavigate } from "@tanstack/react-router";
+ import * as Schema from "effect/Schema";
+-import { useGT } from "gt-react";
++import { useGT, useMessages } from "gt-react";
+ import {
+   BotIcon,
+   CheckIcon,
+@@ -21,14 +23,18 @@ import {
+   Undo2Icon,
+   UnplugIcon,
+ } from "lucide-react";
+-import { useState } from "react";
++import { useState, type MouseEvent as ReactMouseEvent } from "react";
+ 
++import { contextMenuSourceOf } from "~/contextMenuSource";
+ import { useLocalStorage, writeLocalStorageValue } from "~/hooks/useLocalStorage";
+ import { useThreadRouteTarget } from "~/hooks/useThreadRouteTarget";
++import { configuredHostedAppUrl } from "~/hostedPairing";
++import { copyThreadReference } from "~/lib/copyThreadReference";
+ import { resolveThreadOpenRoute } from "~/lib/sideChatPane";
+ import { cn } from "~/lib/utils";
++import { readLocalApi } from "~/localApi";
+ import { selectActiveRightPanelSurface, useRightPanelStore } from "~/rightPanelStore";
+-import { useChildThreadFamily } from "~/state/entities";
++import { readThreadShell, useChildThreadFamily } from "~/state/entities";
+ import { useThreadPopout } from "~/threadPopoutStore";
+ import { buildThreadRouteParams } from "~/threadRoutes";
+ import { useUiStateStore } from "~/uiStateStore";
+@@ -37,6 +43,9 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+ 
+ /** Settles or un-settles a side chat. Absent while its server cannot. */
+ type SetSettled = ((threadRef: ScopedThreadRef, settled: boolean) => void) | undefined;
++type DeleteSideChat = ((threadRef: ScopedThreadRef) => void) | undefined;
++type TreeBadgeStatus = "needs-you" | "working" | null;
++type ScreenLocation = "main" | "beside" | null;
+ 
+ // ponytail: fixed cap of 3 subagents, like @nathanclark's design; make it a setting if asked.
+ const VISIBLE = 3;
+@@ -65,6 +74,44 @@ export function setAllAgentTreesExpanded(expanded: boolean) {
+   );
+ }
+ 
++export function collapseOtherAgentTrees(keepKeys: ReadonlyArray<string>) {
++  writeLocalStorageValue(
++    AGENT_TREES_KEY,
++    { all: false, byKey: Object.fromEntries(keepKeys.map((key) => [key, true])) },
++    DEFAULT_AGENT_TREES,
++    AgentTrees,
++  );
++}
++
++function summarizeTreeMeta(nodes: ReadonlyArray<ChildNode<EnvironmentThreadShell>>): {
++  readonly count: number;
++  readonly status: TreeBadgeStatus;
++} {
++  let count = 0;
++  let status: TreeBadgeStatus = null;
++  const walk = (list: ReadonlyArray<ChildNode<EnvironmentThreadShell>>) => {
++    for (const node of list) {
++      if (!node.settled) {
++        count++;
++        const rowStatus = resolveThreadListRowStatus(node.shell);
++        if (
++          rowStatus === "approval" ||
++          rowStatus === "input" ||
++          rowStatus === "action" ||
++          rowStatus === "request"
++        ) {
++          status = "needs-you";
++        } else if ((rowStatus === "preparing" || rowStatus === "working") && status !== "needs-you") {
++          status = "working";
++        }
++      }
++      if (node.children.length > 0) walk(node.children);
++    }
++  };
++  walk(nodes);
++  return { count, status };
++}
++
+ interface ChildNode<T> {
+   readonly shell: T;
+   readonly children: ReadonlyArray<ChildNode<T>>;
+@@ -136,14 +183,21 @@ function ChildrenToggle(props: {
+   readonly expanded: boolean;
+   readonly onToggle: () => void;
+   readonly className?: string | undefined;
++  readonly badgeCount?: number | undefined;
++  readonly badgeStatus?: TreeBadgeStatus | undefined;
+ }) {
+   const gt = useGT();
++  const baseLabel = gt`Side chats and subagents of ${{ title: props.title }}`;
++  const count = props.badgeCount ?? 0;
++  const status = props.badgeStatus ?? null;
++  const label = count > 0 ? `${baseLabel} (${count})` : baseLabel;
+   return (
+     <button
+       type="button"
+       data-sidebar-disclosure-for={props.rowId}
+       aria-expanded={props.expanded}
+-      aria-label={gt`Side chats and subagents of ${{ title: props.title }}`}
++      aria-label={label}
++      title={label}
+       onClick={(event) => {
+         // Inside a session row, a click would also open the session.
+         event.stopPropagation();
+@@ -151,10 +205,17 @@ function ChildrenToggle(props: {
+       }}
+       className={cn(
+         "absolute inset-y-0 start-0 z-20 flex w-4 cursor-pointer items-center rounded-md text-icon-muted outline-none hover:bg-sidebar-row-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
++        !props.expanded && count > 0 && "am-chevron-has-active",
+         props.className,
+       )}
+     >
+       <ChevronDownIcon aria-hidden className={cn("size-3", !props.expanded && "-rotate-90")} />
++      {!props.expanded && status !== null ? (
++        <span
++          aria-hidden
++          className={cn("am-dot", status === "needs-you" ? "am-dot-needs" : "am-dot-working")}
++        />
++      ) : null}
+     </button>
+   );
+ }
+@@ -174,6 +235,7 @@ export function SidebarSubagentsToggle({
+   if (nodes.length === 0) return null;
+   const threadKey = scopedThreadKey(threadRef);
+   const expanded = isOpen(threadKey, nodes);
++  const meta = summarizeTreeMeta(nodes);
+   return (
+     <ChildrenToggle
+       rowId={threadKey}
+@@ -181,6 +243,8 @@ export function SidebarSubagentsToggle({
+       expanded={expanded}
+       onToggle={() => setExpanded(threadKey, !expanded)}
+       className={className}
++      badgeCount={meta.count}
++      badgeStatus={meta.status}
+     />
+   );
+ }
+@@ -192,9 +256,11 @@ export function SidebarSubagentsToggle({
+ export function SidebarNestedSubagents({
+   threadRef,
+   onSetSettled,
++  onDeleteSideChat,
+ }: {
+   readonly threadRef: ScopedThreadRef;
+   readonly onSetSettled: SetSettled;
++  readonly onDeleteSideChat?: DeleteSideChat;
+ }) {
+   const { isOpen } = useAgentTrees();
+   const nodes = childThreadTree(threadRef.threadId, useChildThreadFamily(threadRef));
+@@ -207,6 +273,7 @@ export function SidebarNestedSubagents({
+       parentRow={threadKey}
+       inSettled={false}
+       onSetSettled={onSetSettled}
++      onDeleteSideChat={onDeleteSideChat}
+     />
+   );
+ }
+@@ -220,9 +287,17 @@ interface ChildListProps {
+   /** The user already opened the settled row above, so nothing here hides again. */
+   readonly inSettled: boolean;
+   readonly onSetSettled: SetSettled;
++  readonly onDeleteSideChat?: DeleteSideChat;
+ }
+ 
+-function ChildList({ nodes, ownerKey, parentRow, inSettled, onSetSettled }: ChildListProps) {
++function ChildList({
++  nodes,
++  ownerKey,
++  parentRow,
++  inSettled,
++  onSetSettled,
++  onDeleteSideChat,
++}: ChildListProps) {
+   const gt = useGT();
+   const { isChosen } = useAgentTrees();
+   const [settledOpen, setSettledOpen] = useState(false);
+@@ -231,13 +306,14 @@ function ChildList({ nodes, ownerKey, parentRow, inSettled, onSetSettled }: Chil
+   const sideChats = current.filter((node) => node.shell.lineage.sideChat === true).length;
+   const settledRow = `${parentRow}:settled`;
+   return (
+-    <ul className="flex flex-col gap-0.5 ps-4 pt-0.5" aria-label={gt`Subagents and side chats`}>
++    <ul className="am-tree flex flex-col gap-0.5 pt-0.5" aria-label={gt`Subagents and side chats`}>
+       <ChildRows
+         nodes={current}
+         first={isChosen(ownerKey) ? PAGE : sideChats + VISIBLE}
+         parentRow={parentRow}
+         inSettled={inSettled}
+         onSetSettled={onSetSettled}
++        onDeleteSideChat={onDeleteSideChat}
+       />
+       {settled.length > 0 ? (
+         <li>
+@@ -255,13 +331,14 @@ function ChildList({ nodes, ownerKey, parentRow, inSettled, onSetSettled }: Chil
+             <span>{gt`${{ count: settled.length }} settled`}</span>
+           </button>
+           {settledOpen ? (
+-            <ul className="flex flex-col gap-0.5 pt-0.5">
++            <ul className="am-tree-settled flex flex-col gap-0.5 pt-0.5">
+               <ChildRows
+                 nodes={settled}
+                 first={PAGE}
+                 parentRow={settledRow}
+                 inSettled
+                 onSetSettled={onSetSettled}
++                onDeleteSideChat={onDeleteSideChat}
+               />
+             </ul>
+           ) : null}
+@@ -278,6 +355,7 @@ function ChildRows(props: {
+   readonly parentRow: string;
+   readonly inSettled: boolean;
+   readonly onSetSettled: SetSettled;
++  readonly onDeleteSideChat?: DeleteSideChat;
+ }) {
+   const gt = useGT();
+   const [extra, setExtra] = useState(0);
+@@ -285,13 +363,19 @@ function ChildRows(props: {
+   const hidden = props.nodes.length - shown.length;
+   return (
+     <>
+-      {shown.map((node) => (
++      {shown.map((node, index) => (
+         <ChildRow
+           key={node.shell.id}
+           node={node}
+           parentRow={props.parentRow}
+           inSettled={props.inSettled}
++          splitBefore={
++            index > 0 &&
++            node.shell.lineage.sideChat !== true &&
++            shown[index - 1]?.shell.lineage.sideChat === true
++          }
+           onSetSettled={props.onSetSettled}
++          onDeleteSideChat={props.onDeleteSideChat}
+         />
+       ))}
+       {hidden > 0 ? (
+@@ -311,8 +395,8 @@ function ChildRows(props: {
+   );
+ }
+ 
+-/** Whether the thread is on screen: as the main chat, or in the tab open beside it. */
+-function useIsThreadOnScreen(ref: ScopedThreadRef): boolean {
++/** Where the thread is on screen: in the main pane, beside it in the right panel, or not open. */
++function useThreadScreenLocation(ref: ScopedThreadRef): ScreenLocation {
+   const route = useThreadRouteTarget();
+   const mainRef = route?.kind === "server" ? route.threadRef : null;
+   // A chat in its own window leaves no side conversation in this one.
+@@ -321,46 +405,119 @@ function useIsThreadOnScreen(ref: ScopedThreadRef): boolean {
+     const surface = selectActiveRightPanelSurface(state.byThreadKey, mainRef);
+     return surface?.kind === "thread" && surface.threadId === ref.threadId;
+   });
+-  if (mainRef?.environmentId !== ref.environmentId) return false;
+-  return mainRef.threadId === ref.threadId || (besideMain && !poppedOut);
++  if (mainRef?.environmentId !== ref.environmentId) return null;
++  if (mainRef.threadId === ref.threadId) return "main";
++  return besideMain && !poppedOut ? "beside" : null;
+ }
+ 
+ function ChildRow({
+   node: { shell, children },
+   parentRow,
+   inSettled,
++  splitBefore,
+   onSetSettled,
++  onDeleteSideChat,
+ }: {
+   readonly node: ChildNode<EnvironmentThreadShell>;
+   readonly parentRow: string;
+   readonly inSettled: boolean;
++  readonly splitBefore?: boolean | undefined;
+   readonly onSetSettled: SetSettled;
++  readonly onDeleteSideChat?: DeleteSideChat;
+ }) {
+   const gt = useGT();
++  const messages = useMessages();
+   const navigate = useNavigate();
+   const { isOpen, setExpanded } = useAgentTrees();
+   const ref = scopeThreadRef(shell.environmentId, shell.id);
+   const key = scopedThreadKey(ref);
+   const rowId = `agent:${key}`;
+-  const onScreen = useIsThreadOnScreen(ref);
++  const screenLocation = useThreadScreenLocation(ref);
+   const expanded = isOpen(key, children);
+   const count = inSettled ? children.length : children.filter((child) => !child.settled).length;
+   const sideChat = shell.lineage.sideChat === true;
+   const isSettled = shell.settledOverride === "settled";
+   const settleLabel = isSettled ? gt`Un-settle thread` : gt`Settle thread`;
+   const status = inSettled ? null : <ChildStatus shell={shell} threadKey={key} />;
+-  // A side chat is a conversation, so it reads like a session row. A subagent stays in the back.
++  // Side chats are user-initiated conversations; subagents sit one visual step behind.
+   const icon = sideChat ? (
+-    <MessagesSquareIcon aria-hidden className="size-3.5 shrink-0 text-sidebar-foreground/75" />
++    <MessagesSquareIcon aria-hidden className="am-side-icon size-3.5 shrink-0" />
+   ) : (
+     <BotIcon aria-hidden className="size-3 shrink-0 opacity-60" />
+   );
++
++  const handleContextMenu = (event: ReactMouseEvent) => {
++    event.preventDefault();
++    event.stopPropagation();
++    const api = readLocalApi();
++    if (!api) return;
++    void (async () => {
++      const liveSettled = readThreadShell(ref)?.settledOverride === "settled";
++      const copyLinkLabel = gt`Copy link`;
++      const collapseOthersLabel =
++        copyLinkLabel === "复制链接" ? "折叠其他对话" : "Collapse other sessions";
++      const items = [
++        { id: "copy-thread", label: copyLinkLabel },
++        { id: "open-main", label: gt`Open in main view` },
++        ...(sideChat && onSetSettled
++          ? [
++              {
++                id: "toggle-settle",
++                label: liveSettled ? gt`Un-settle thread` : gt`Settle thread`,
++              },
++            ]
++          : []),
++        { id: "collapse-others", label: collapseOthersLabel },
++        ...(sideChat && onDeleteSideChat
++          ? [{ id: "delete", label: gt`Delete…`, destructive: true as const }]
++          : []),
++      ];
++      const clicked = await settlePromise(() =>
++        api.contextMenu.show(items, { x: event.clientX, y: event.clientY }, contextMenuSourceOf(event)),
++      );
++      if (clicked._tag === "Failure" || clicked.value === null) return;
++      switch (clicked.value) {
++        case "copy-thread":
++          void copyThreadReference(
++            threadChipCopyTarget(ref, shell.title, configuredHostedAppUrl(), messages),
++            { notifySuccess: true },
++          );
++          break;
++        case "open-main":
++          void navigate({
++            to: "/$environmentId/$threadId",
++            params: buildThreadRouteParams(ref),
++          });
++          break;
++        case "toggle-settle":
++          onSetSettled?.(ref, !liveSettled);
++          break;
++        case "collapse-others": {
++          const keep: string[] = [];
++          if (shell.lineage.rootThreadId) {
++            keep.push(scopedThreadKey(scopeThreadRef(ref.environmentId, shell.lineage.rootThreadId)));
++          }
++          if (shell.lineage.parentThreadId) {
++            keep.push(
++              scopedThreadKey(scopeThreadRef(ref.environmentId, shell.lineage.parentThreadId)),
++            );
++          }
++          collapseOtherAgentTrees(keep);
++          break;
++        }
++        case "delete":
++          onDeleteSideChat?.(ref);
++          break;
++      }
++    })();
++  };
++
+   return (
+-    <li>
++    <li className={splitBefore ? "am-split-before" : undefined}>
+       <div
+         className={cn(
+           "group/child-row relative flex min-w-0 items-center",
+-          sideChat ? "text-sm text-sidebar-foreground" : "text-xs text-muted-foreground",
++          sideChat ? "am-side-row" : "am-sub-row",
+         )}
+       >
+         {children.length > 0 ? (
+@@ -375,14 +532,15 @@ function ChildRow({
+           type="button"
+           data-sidebar-row={rowId}
+           data-sidebar-parent={parentRow}
+-          aria-current={onScreen ? "true" : undefined}
++          aria-current={screenLocation !== null ? "true" : undefined}
+           className={cn(
+             "flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md ps-4 pe-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+             sideChat ? "h-7" : "h-6",
+-            // The same mark as the open session's row.
+-            onScreen
++            screenLocation === "main"
+               ? "bg-sidebar-row-active text-sidebar-foreground not-focus-visible:light:ring-1 not-focus-visible:light:ring-inset not-focus-visible:light:ring-sidebar-border/70 forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2"
+-              : "hover:bg-sidebar-row-hover hover:text-foreground",
++              : screenLocation === "beside"
++                ? "am-beside"
++                : "hover:bg-sidebar-row-hover hover:text-foreground",
+           )}
+           onClick={() =>
+             void navigate({
+@@ -391,6 +549,7 @@ function ChildRow({
+               params: buildThreadRouteParams(resolveThreadOpenRoute(ref, shell.source, false)),
+             })
+           }
++          onContextMenu={handleContextMenu}
+         >
+           <span className="flex size-4 shrink-0 items-center justify-center">{icon}</span>
+           <span className="min-w-0 flex-1 truncate">{shell.title}</span>
+@@ -431,6 +590,7 @@ function ChildRow({
+           parentRow={rowId}
+           inSettled={inSettled}
+           onSetSettled={onSetSettled}
++          onDeleteSideChat={onDeleteSideChat}
+         />
+       ) : null}
+     </li>
+diff --git a/apps/web/src/components/sidebar/SidebarThreadGroup.tsx b/apps/web/src/components/sidebar/SidebarThreadGroup.tsx
+index 17d5a95c..edfcf2e9 100644
+--- a/apps/web/src/components/sidebar/SidebarThreadGroup.tsx
++++ b/apps/web/src/components/sidebar/SidebarThreadGroup.tsx
+@@ -37,6 +37,7 @@ import {
+   ChevronDownIcon,
+   CircleCheckIcon,
+   EllipsisIcon,
++  FolderIcon,
+   PencilIcon,
+   PinIcon,
+   PinOffIcon,
+@@ -84,6 +85,8 @@ interface Outline {
+   /** The Settled page lists only some of the group's loaded settled threads. */
+   readonly partial: boolean;
+   readonly section: SidebarSection;
++  /** Present when this group outline renders inside a specific project folder. */
++  readonly folderKey?: string | undefined;
+   readonly active: boolean;
+   readonly collapsed: boolean;
+   readonly sharedWakeAt: string | null;
+@@ -144,7 +147,7 @@ function collapseKey(section: SidebarSection, groupId: string) {
+ 
+ // One outline for each group in each section. `toggled` holds collapse keys.
+ function sidebarOutlines(
+-  sections: ReadonlyArray<readonly [SidebarSection, readonly Thread[]]>,
++  sections: ReadonlyArray<readonly [SidebarSection, readonly Thread[], string?]>,
+   toggled: ReadonlySet<string>,
+   activeKey: string | null,
+   settledThreads: readonly Thread[],
+@@ -158,16 +161,17 @@ function sidebarOutlines(
+     if (thread.group?.icon && !groupIcons.has(thread.group.id))
+       groupIcons.set(thread.group.id, thread.group.icon);
+   }
+-  for (const [section, threads] of sections) {
++  for (const [section, threads, folderKey] of sections) {
+     for (const [groupId, members] of threadGroups(threads)) {
+       const keys = members.map((t) => scopedThreadKey(scopeThreadRef(t.environmentId, t.id)));
+-      const id = `group:${section}:${groupId}`;
++      const id = folderKey ? `group:folder:${folderKey}:${groupId}` : `group:${section}:${groupId}`;
+       const group = members[0]!.group!;
+       const icon = groupIcons.get(groupId);
+-      const outline = {
++      const outline: Outline = {
+         id,
+         group: icon ? { ...group, icon } : group,
+         section,
++        ...(folderKey ? { folderKey } : {}),
+         members,
+         partial:
+           section === "settled" && (settledGroups.get(groupId)?.length ?? 0) > members.length,
+@@ -195,7 +199,7 @@ const NO_COLLAPSED_GROUPS: ReadonlyArray<string> = [];
+  * sides of a hook call stops the compiler from caching the drag callbacks.
+  */
+ export function useSidebarOutlines(input: {
+-  readonly sections: ReadonlyArray<readonly [SidebarSection, readonly Thread[]]>;
++  readonly sections: ReadonlyArray<readonly [SidebarSection, readonly Thread[], string?]>;
+   readonly routeKey: string | null;
+   /** Every thread key the sections list, in order. */
+   readonly threadKeys: readonly string[];
+@@ -413,7 +417,11 @@ export function SidebarThreadGroup(props: {
+         <ChevronDownIcon
+           className={cn("size-3 shrink-0 text-icon-muted", collapsed && "-rotate-90")}
+         />
+-        {group.icon ? <ThreadGroupIcon icon={group.icon} className="size-4 shrink-0" /> : null}
++        {group.icon ? (
++          <ThreadGroupIcon icon={group.icon} className="size-4 shrink-0" />
++        ) : (
++          <FolderIcon aria-hidden className="size-3.5 shrink-0 text-icon-muted" />
++        )}
+         <SharedTooltipTrigger
+           render={
+             <span
+diff --git a/apps/web/src/components/sidebar/SidebarThreadRow.tsx b/apps/web/src/components/sidebar/SidebarThreadRow.tsx
+index 05ccd80c..4dc25840 100644
+--- a/apps/web/src/components/sidebar/SidebarThreadRow.tsx
++++ b/apps/web/src/components/sidebar/SidebarThreadRow.tsx
+@@ -882,6 +882,10 @@ type SidebarThreadRowProps = {
+   // "folder-multiline" adds the card's top and bottom line items under it.
+   // "outline" is a row under a thread group.
+   variant: "card" | "slim" | "folder" | "folder-multiline" | "outline";
++  /** For outline rows when boringSidebarEnabled is on and boringSidebarMultilineRows is off. */
++  compactOutline?: boolean | undefined;
++  /** Deletes a nested side chat from its sidebar context menu. */
++  onDeleteSideChat?: ((threadRef: ScopedThreadRef) => void) | undefined;
+   /** Outline rows: the last row ends the group's connector line. */
+   lastInGroup?: boolean | undefined;
+   /** The heading of this row's group is being dragged, and the row moves with it. */
+@@ -1524,6 +1528,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+           ? (childRef, settled) => (settled ? onSettle : onUnsettle)(childRef)
+           : undefined
+       }
++      onDeleteSideChat={props.onDeleteSideChat}
+     />
+   );
+   // A preview's sample thread has no family to read.
+@@ -1907,8 +1912,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+ 
+   if (variant !== "card") {
+     const outline = variant === "outline";
+-    const multiline = variant === "folder-multiline" || outline;
+-    const inFolder = variant === "folder" || multiline;
++    const inFolderGroup = outline && props.navigationParent?.startsWith("group:folder:") === true;
++    const compactOutline = outline && props.compactOutline === true;
++    const multiline = variant === "folder-multiline" || (outline && !compactOutline);
++    const inFolder = variant === "folder" || multiline || outline;
+     // content-visibility clips a box's contents to that box, and an outline row's connector crosses
+     // the 1px gap above the row. So an outline row skips its surface, not the whole item. The hint
+     // sizes the content box, so the surface's hint leaves out its own block padding.
+@@ -1924,7 +1931,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+     );
+     // Outline rows show no time, so the hover controls take their own room instead of covering
+     // the traits at the end of the line.
+-    const controlsTakeRoom = outline && "group-any-hover/sidebar-row:static";
++    const controlsTakeRoom = outline && !compactOutline && "group-any-hover/sidebar-row:static";
+     // The label only steps aside for a control that takes its place.
+     const hoverControlRenders =
+       variantAction === "unsnooze"
+@@ -2029,9 +2036,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+                 ) : null}
+               </span>
+             )}
+-            {outline && shows("projectIcon") ? projectFavicon : null}
++            {outline && !inFolderGroup && shows("projectIcon") ? projectFavicon : null}
+             {title}
+-            {outline ? (
++            {outline && !compactOutline ? (
+               // The title keeps most of the line: a long machine name truncates first.
+               <span className="flex max-w-[40%] min-w-0 items-center gap-1.5">
+                 {titleLineItems}
+@@ -2055,7 +2062,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+               <span
+                 className={cn(
+                   "relative flex h-6 shrink-0 items-center justify-end",
+-                  outline ? "-ml-2.5 *:not-empty:ml-2.5" : "ml-auto min-w-8",
++                  outline && !compactOutline ? "-ml-2.5 *:not-empty:ml-2.5" : "ml-auto min-w-8",
+                   props.sweepAction !== null && "hidden",
+                   jumpHintLabel && JUMP_HINT_SLOT_CLASS_NAME,
+                 )}
+@@ -2067,7 +2074,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+                     // Snooze and Settle are wider than the time, so they take its place instead of
+                     // covering the title. Hidden, it must not take their clicks.
+                     hoverControlRenders &&
+-                      ((variantAction === "settle" && showSnoozeButton) || outline) &&
++                      ((variantAction === "settle" && showSnoozeButton) ||
++                        (outline && !compactOutline)) &&
+                       "group-any-hover/sidebar-row:pointer-events-none group-any-hover/sidebar-row:absolute group-any-hover/sidebar-row:right-0",
+                     // The open menu takes the row's hover, so it holds the label where hover put it.
+                     snoozeMenuOpen && "pointer-events-none absolute right-0 opacity-0",
+@@ -2093,9 +2101,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+                       )}
+                     >
+                       <TopStatusIcon icon={topStatus.icon} />
+-                      {outline ? null : topStatus.label}
++                      {outline && !compactOutline ? null : topStatus.label}
+                     </span>
+-                  ) : outline ? null : (
++                  ) : outline && !compactOutline ? null : (
+                     <span className="text-xs">
+                       <RelativeTimeLabel
+                         timestamp={
+diff --git a/apps/web/src/components/ui/standalone-page.tsx b/apps/web/src/components/ui/standalone-page.tsx
+index 7102f8d4..97ba943a 100644
+--- a/apps/web/src/components/ui/standalone-page.tsx
++++ b/apps/web/src/components/ui/standalone-page.tsx
+@@ -27,7 +27,7 @@ export function StandalonePageHeader({
+           className="flex items-baseline gap-1.5"
+           role="img"
+           // oxlint-disable-next-line t3code/no-untranslated-copy -- build name
+-          aria-label="Agent Map, an unofficial build"
++          aria-label="Agent Map"
+         >
+           <T3Wordmark className="size-3.5 shrink-0 self-center text-foreground" aria-hidden />
+           {/* oxlint-disable-next-line t3code/no-untranslated-copy -- build name */}
+diff --git a/apps/web/src/hooks/useThreadActions.ts b/apps/web/src/hooks/useThreadActions.ts
+index 246afda8..dbd9d18a 100644
+--- a/apps/web/src/hooks/useThreadActions.ts
++++ b/apps/web/src/hooks/useThreadActions.ts
+@@ -1058,6 +1058,19 @@ export function useThreadActions() {
+     if (wokeAt !== null) {
+       markThreadVisited(scopedThreadKey(target), wokeAt);
+     }
++    // Auto-close any open right-panel tab for this side chat when it is settled.
++    const rightPanelState = useRightPanelStore.getState();
++    const sideSurfaceId = `thread:${target.threadId}`;
++    for (const ownerKey of Object.keys(rightPanelState.byThreadKey)) {
++      const ownerRef = parseScopedThreadKey(ownerKey);
++      if (
++        ownerRef &&
++        ownerRef.environmentId === target.environmentId &&
++        rightPanelState.byThreadKey[ownerKey]?.surfaces.some((s) => s.id === sideSurfaceId)
++      ) {
++        rightPanelState.closeSurface(ownerRef, sideSurfaceId);
++      }
++    }
+     showThreadUndoNotice({
+       action: "Settled",
+       claim: action,
+diff --git a/apps/web/src/index.css b/apps/web/src/index.css
+index 318598b5..00000000 100644
+--- a/apps/web/src/index.css
++++ b/apps/web/src/index.css
+@@ -3007,3 +3007,124 @@ code {
+ .messages-timeline-scroll:focus-visible {
+   outline: none;
+ }
++
++/* Agent Map Plus: restrained 5-level sidebar hierarchy & folder-nested thread groups */
++li[data-testid="sidebar-project-folder"] {
++  margin-top: 4px;
++}
++li[data-testid="sidebar-project-folder"]:not(:first-child) {
++  margin-top: 12px;
++  padding-top: 10px;
++  border-top: 1px solid color-mix(in srgb, var(--sidebar-border) 65%, transparent);
++}
++li[data-testid="sidebar-project-folder"] > [data-sidebar-row^="folder:"] {
++  font-weight: 600;
++}
++li:has(> [data-sidebar-row^="group:folder:"]),
++li[data-thread-item]:has([data-sidebar-parent^="group:folder:"]) {
++  margin-inline-start: 18px;
++}
++li:has(> [data-sidebar-row^="group:folder:"]) {
++  margin-top: 4px;
++}
++li:has(> [data-sidebar-row^="group:folder:"]) > [data-sidebar-row^="group:folder:"] {
++  font-size: 13px;
++  font-weight: 500;
++  color: color-mix(in srgb, var(--sidebar-foreground) 80%, transparent);
++}
++[data-testid="sidebar-row-outline"]:has(> [data-sidebar-disclosure-for]) {
++  padding-inline-start: 22px;
++}
++[data-testid="sidebar-row-outline"] > [data-sidebar-disclosure-for] {
++  inset-inline-start: 3px;
++}
++.am-tree {
++  margin-inline-start: 11px;
++  padding-inline-start: 8px;
++  padding-bottom: 4px;
++  margin-bottom: 2px;
++  border-inline-start: 1px solid color-mix(in srgb, var(--sidebar-border) 48%, transparent);
++  transition: border-color 150ms ease;
++}
++li[data-thread-item]:has(> [data-testid="sidebar-row-folder"]) > .am-tree {
++  margin-inline-start: 27px;
++}
++li[data-thread-item]:has(> [data-testid="sidebar-row-outline"]) > .am-tree {
++  margin-inline-start: 10px;
++}
++.am-tree:hover {
++  border-inline-start-color: color-mix(in srgb, var(--sidebar-foreground) 24%, transparent);
++}
++.am-tree-settled {
++  margin-inline-start: 8px;
++  padding-inline-start: 8px;
++  border-inline-start: 1px solid color-mix(in srgb, var(--sidebar-border) 38%, transparent);
++}
++.am-beside {
++  position: relative;
++  background-color: color-mix(in srgb, var(--info-foreground) 8.5%, transparent);
++  color: var(--sidebar-foreground);
++}
++.am-beside::after {
++  content: "";
++  position: absolute;
++  inset-inline-end: 2px;
++  top: 5px;
++  bottom: 5px;
++  width: 2.5px;
++  border-radius: 9999px;
++  background-color: var(--info-foreground);
++  pointer-events: none;
++}
++.am-side-row {
++  font-size: 13px;
++  color: color-mix(in srgb, var(--sidebar-foreground) 80%, transparent);
++}
++.am-side-icon {
++  color: color-mix(in srgb, var(--info-foreground) 78%, transparent);
++}
++.am-sub-row {
++  font-size: 12px;
++  color: color-mix(in srgb, var(--muted-foreground) 80%, transparent);
++}
++.am-split-before {
++  margin-top: 4px;
++  padding-top: 4px;
++  border-top: 1px solid color-mix(in srgb, var(--sidebar-border) 40%, transparent);
++}
++button[data-sidebar-row$=":settled"] {
++  font-size: 11px;
++  opacity: 0.58;
++  transition: opacity 150ms ease;
++}
++button[data-sidebar-row$=":settled"]:hover {
++  opacity: 1;
++}
++.am-dot {
++  position: absolute;
++  right: 1px;
++  bottom: 2px;
++  width: 5px;
++  height: 5px;
++  border-radius: 9999px;
++  pointer-events: none;
++}
++.am-dot-working {
++  background-color: var(--info-foreground);
++  animation: am-pulse 1.6s ease-in-out infinite;
++}
++.am-dot-needs {
++  background-color: var(--warning-foreground);
++}
++.am-chevron-has-active {
++  color: color-mix(in srgb, var(--sidebar-foreground) 75%, transparent);
++}
++@keyframes am-pulse {
++  0%,
++  100% {
++    opacity: 1;
++  }
++  50% {
++    opacity: 0.35;
++  }
++}

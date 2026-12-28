@@ -1,0 +1,35 @@
+{
+  "$schema": "https://t3extensions.com/schema/frontend.json",
+  "name": "agent-map-plus",
+  "title": "Agent Map Plus",
+  "tagline": "Agent Map for T3 Code with folder-nested thread groups, clearer visual hierarchy, and faster side-chat management.",
+  "description": "Extends @tzachbon/agent-map with tree guide lines, distinct main vs side-panel highlights, 3-tier side-chat/subagent typography, collapsed status indicators, side-chat context menus (copy link, open in main view, settle, collapse others, delete), auto-closing right-panel tabs on settle, header copy-link and settle actions, and thread groups inside project folders respecting boringSidebarMultilineRows.",
+  "author": {
+    "name": "nauyisu022",
+    "handle": "@nauyisu022",
+    "url": "https://github.com/nauyisu022"
+  },
+  "repo": "https://github.com/nauyisu022/t3code-agent-map-plus",
+  "t3Versions": [
+    "0.1.18"
+  ],
+  "tags": [
+    "sidebar",
+    "side-chats",
+    "subagents",
+    "thread-groups",
+    "workflows"
+  ],
+  "install": {
+    "type": "github-release",
+    "url": "https://github.com/nauyisu022/t3code-agent-map-plus/releases/download/agent-map-plus-0.1.18-1/agent-map-plus.tar.gz",
+    "sha256": "REPLACE_WITH_SHA256_FROM_RELEASE",
+    "builds": {
+      "0.1.18": {
+        "url": "https://github.com/nauyisu022/t3code-agent-map-plus/releases/download/agent-map-plus-0.1.18-1/agent-map-plus.tar.gz",
+        "sha256": "REPLACE_WITH_SHA256_FROM_RELEASE"
+      }
+    }
+  },
+  "updatedAt": "2026-12-28"
+}

@@ -1,0 +1,84 @@
+name: Build & Release Agent Map Plus
+
+on:
+  push:
+    tags:
+      - "agent-map-plus-*"
+  workflow_dispatch:
+    inputs:
+      t3_tag:
+        description: "Target pingdotgg/t3code git tag (e.g. v0.1.18)"
+        required: true
+        default: "v0.1.18"
+      release_tag:
+        description: "GitHub Release tag to create (leave empty to build artifact only)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Determine T3 Code tag
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "t3_tag=${{ inputs.t3_tag }}" >> "$GITHUB_OUTPUT"
+            echo "release_tag=${{ inputs.release_tag }}" >> "$GITHUB_OUTPUT"
+          else
+            # Expect tag format: agent-map-plus-<t3_version>-<rev>, e.g. agent-map-plus-0.1.18-1
+            RAW="${GITHUB_REF_NAME#agent-map-plus-}"
+            VER="${RAW%-*}"
+            echo "t3_tag=v${VER}" >> "$GITHUB_OUTPUT"
+            echo "release_tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build custom frontend
+        run: |
+          chmod +x scripts/build.sh
+          ./scripts/build.sh --tag "${{ steps.meta.outputs.t3_tag }}"
+          SHA="$(sha256sum dist/agent-map-plus.tar.gz | awk '{print $1}')"
+          echo "sha256=$SHA" >> "$GITHUB_OUTPUT"
+          echo "$SHA  agent-map-plus.tar.gz" > dist/agent-map-plus.tar.gz.sha256
+        id: build
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-map-plus-${{ steps.meta.outputs.t3_tag }}
+          path: |
+            dist/agent-map-plus.tar.gz
+            dist/agent-map-plus.tar.gz.sha256
+
+      - name: Publish GitHub Release
+        if: steps.meta.outputs.release_tag != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.release_tag }}
+          name: "Agent Map Plus (${{ steps.meta.outputs.release_tag }})"
+          body: |
+            Built from `pingdotgg/t3code` `${{ steps.meta.outputs.t3_tag }}` with layered patches:
+            - `patches/01-upstream-agent-map.patch`
+            - `patches/02-enhancements.patch`
+
+            **SHA-256 (`agent-map-plus.tar.gz`)**:
+            ```text
+            ${{ steps.build.outputs.sha256 }}
+            ```
+          files: |
+            dist/agent-map-plus.tar.gz
+            dist/agent-map-plus.tar.gz.sha256
