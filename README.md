@@ -18,7 +18,8 @@
   6. **项目文件夹内嵌套会话分组**（`Sidebar.tsx`、`SidebarThreadGroup.tsx`、`SidebarThreadRow.tsx`、`index.css`）：同时开启「按项目文件夹显示（`boringSidebarEnabled`）」与「会话分组（`threadGroupsEnabled`）」时，在每个项目文件夹内部按分组折叠/着色渲染，并完整遵循设置中的 `boringSidebarMultilineRows` 单/多行配置。
   7. **全局固定状态条与项目级任务计数**（`SidebarChrome.tsx`、`SidebarProjectFolderHeader.tsx`、`Sidebar.tsx`）：搜索栏下方固定显示全局 `工作中 N`（如有待确认任务同步显示 `待确认 M`，点击可循环跳转至活跃任务）与总活跃条目数；每个项目头右侧常驻显示该项目总条目数，并在有任务运行时显示 `● N` 脉冲计数胶囊；主会话行仅保留旋转状态图标，隐藏冗余的「工作中」文字。
   8. **独立窗口支持侧聊**（`ChatView.tsx`、`sideChatPane.ts`、`SidebarNestedSubagents.tsx`）：移除独立窗口内禁用与隐藏右侧支线对话面板的限制，在独立窗口中可正常发起、查看与切换支线对话；从主侧边栏点击已弹出主会话下的支线对话时，自动打开并聚焦对应独立窗口。
-  9. **多项目自由组合独立工作区窗口**（`threadPopoutStore.ts`、`threadPopoutActions.ts`、`ThreadPopoutHost.tsx`、`ProjectPopoutWindow.tsx`、`useThreadRouteTarget.ts`、`useShownThreadRouteTarget.ts`、`DialogWindow.tsx`、`Sidebar.tsx`、`SidebarChrome.tsx`）：支持同时打开多个独立工作区窗口，直接复用主窗口的 `SidebarProvider` + `ThreadSidebar` + `SidebarRail` + `SidebarInset`（顶栏主题、拖拽调宽、搜索、`工作中 N` 状态条、项目头、分组卡片、四层层级、树引导线、右键菜单与拖拽排序 100% 一致）。主侧边栏项目右键支持「在新独立窗口中打开项目 / 添加到独立窗口 / 显示或移出独立窗口」，独立窗口内可直接点搜索栏的筛选图标（`SidebarProjectScopeMenu`）自由勾选增删项目，窗口内切换、新建会话与右侧侧聊均与主窗口完全隔离。
+  9. **多项目自由组合独立工作区窗口（持久化 + 预设）**（`threadPopoutStore.ts`、`threadPopoutActions.ts`、`ThreadPopoutHost.tsx`、`ProjectPopoutWindow.tsx`、`useThreadRouteTarget.ts`、`useShownThreadRouteTarget.ts`、`DialogWindow.tsx`、`Sidebar.tsx`、`SidebarChrome.tsx`）：支持同时打开多个独立工作区窗口，直接复用主窗口的 `SidebarProvider` + `ThreadSidebar` + `SidebarRail` + `SidebarInset`（布局、四层层级与树线 100% 一致，且每个窗口的展开/收起状态互相独立）。支持双击重命名独立窗口、刷新/重启自动恢复上次打开的工作区窗口及会话，并支持通过顶栏书签保存/更新「工作区预设」，在主侧边栏状态条的独立窗口菜单中一键打开、切换或删除预设。
+  10. **Markdown 表格行内代码防拆词优化**（`index.css`）：避免表格内行内 `<code>` 在中文标点后被截断拆行或产生孤立括号。
 
 ## 本地构建与安装
 

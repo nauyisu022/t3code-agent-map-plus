@@ -1408,10 +1408,18 @@ index cbe663b0..1a79cec8 100644
    );
  }
 diff --git a/apps/web/src/components/ThreadPopoutHost.tsx b/apps/web/src/components/ThreadPopoutHost.tsx
-index 4177fd2f..3dc508a4 100644
+index 4177fd2f..79c01dc2 100644
 --- a/apps/web/src/components/ThreadPopoutHost.tsx
 +++ b/apps/web/src/components/ThreadPopoutHost.tsx
-@@ -37,6 +37,7 @@ import {
+@@ -27,6 +27,7 @@ import {
+   isThreadRouteSnapshotAuthoritative,
+   resolveThreadRouteRenderState,
+ } from "../threadRoutes";
++import { autoRestoreWorkspacePopouts } from "../threadPopoutActions";
+ import {
+   closeAllThreadPopouts,
+   closeThreadPopout,
+@@ -37,6 +38,7 @@ import {
  import type { ChatComposerHandle } from "./chat/ChatComposer";
  import { registerOpenFavoriteEditorCommand } from "./chat/OpenInPickerShortcut";
  import { ConfirmDialogHost } from "./ConfirmDialogHost";
@@ -1419,7 +1427,7 @@ index 4177fd2f..3dc508a4 100644
  import { QuitHoldOverlay } from "./QuitHoldOverlay";
  import { Button } from "./ui/button";
  import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "./ui/empty";
-@@ -182,12 +183,26 @@ function ThreadPopoutWindow({ popout }: { readonly popout: ThreadPopout }) {
+@@ -182,12 +184,31 @@ function ThreadPopoutWindow({ popout }: { readonly popout: ThreadPopout }) {
    );
  }
  
@@ -1428,6 +1436,11 @@ index 4177fd2f..3dc508a4 100644
  export function ThreadPopoutHost() {
    const popouts = useThreadPopoutStore((state) => state.popouts);
 +  const projectPopouts = useThreadPopoutStore((state) => state.projectPopouts);
++  // Auto-restore persisted multi-project workspace windows from the previous session.
++  useEffect(() => {
++    const timer = window.setTimeout(() => autoRestoreWorkspacePopouts(), 350);
++    return () => window.clearTimeout(timer);
++  }, []);
    // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- closes the native windows when a route without the app shell, such as /connect, unmounts this host
    useEffect(() => closeAllThreadPopouts, []);
 -  return popouts.map((popout) => <ThreadPopoutWindow key={popout.key} popout={popout} />);
@@ -1533,17 +1546,22 @@ index 54a8f2a1..82daab05 100644
              variant="ghost"
              size="icon-xs"
 diff --git a/apps/web/src/components/sidebar/SidebarChrome.tsx b/apps/web/src/components/sidebar/SidebarChrome.tsx
-index ad171932..5ae23f59 100644
+index ad171932..12026472 100644
 --- a/apps/web/src/components/sidebar/SidebarChrome.tsx
 +++ b/apps/web/src/components/sidebar/SidebarChrome.tsx
-@@ -1,28 +1,39 @@
+@@ -1,28 +1,55 @@
  import {
 +  AppWindowIcon,
    ArrowLeftIcon,
    ArrowRightIcon,
++  BookmarkCheckIcon,
++  BookmarkIcon,
    ChartNoAxesColumnIcon,
++  RotateCcwIcon,
    SettingsIcon,
++  Trash2Icon,
    GiftIcon,
++  XIcon,
  } from "lucide-react";
 -import type { ReactNode } from "react";
 +import { memo, type ReactNode, useState } from "react";
@@ -1570,15 +1588,47 @@ index ad171932..5ae23f59 100644
  import { primaryServerKeybindingsAtom } from "../../state/server";
  import { useWrappedUnopened } from "../../state/wrappedNotice";
 +import {
++  openWorkspacePreset,
++  retryRestoreWorkspacePopouts,
++} from "../../threadPopoutActions";
++import {
++  closeProjectPopoutByKey,
++  deleteProjectPopoutPreset,
++  dismissPendingRestorePopouts,
 +  formatProjectPopoutLabel,
++  revealProjectPopoutByKey,
++  saveProjectPopoutAsPreset,
 +  setProjectPopoutTitle,
++  threadPopoutsSupported,
++  useThreadPopoutStore,
 +  type ProjectPopout,
 +} from "../../threadPopoutStore";
 +import { buildThreadRouteParams } from "../../threadRoutes";
  import { cn } from "../../lib/utils";
  import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
  import { T3Wordmark } from "../T3Wordmark";
-@@ -56,8 +67,10 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+@@ -34,6 +61,20 @@ import {
+ } from "../SidebarStageBackdrop";
+ import { Badge } from "../ui/badge";
+ import { Button } from "../ui/button";
++import {
++  Menu,
++  MenuGroup,
++  MenuGroupLabel,
++  MenuItem,
++  MenuItemDetail,
++  MenuPopup,
++  MenuSeparator,
++  MenuSub,
++  MenuSubPopup,
++  MenuSubTrigger,
++  MenuTrigger,
++} from "../ui/menu";
++import { toastManager } from "../ui/toast";
+ import {
+   SidebarFooter,
+   SidebarMenu,
+@@ -56,8 +97,10 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
  
  export const SidebarChromeHeader = memo(function SidebarChromeHeader({
    isElectron,
@@ -1589,7 +1639,7 @@ index ad171932..5ae23f59 100644
  }) {
    const stageLabel = useEnvironmentStageLabel();
    const environmentIdentificationMode = useEnvironmentIdentificationMode();
-@@ -87,16 +100,28 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
+@@ -87,16 +130,28 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
          />
        </div>
        <div className="relative z-10 flex h-8 min-w-0 flex-1 flex-wrap content-start items-center gap-x-2 overflow-hidden py-0.5">
@@ -1622,7 +1672,7 @@ index ad171932..5ae23f59 100644
            <div className="ml-1 flex h-7 items-center">
              <Badge data-environment-identification="pill" size="sm" variant="secondary">
                {pillLabel}
-@@ -108,6 +133,125 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
+@@ -108,6 +163,335 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
    );
  });
  
@@ -1738,17 +1788,227 @@ index ad171932..5ae23f59 100644
 +          </span>
 +        </SharedTooltipTrigger>
 +      ) : null}
-+      <span className="ml-auto text-xs text-sidebar-muted-foreground">
-+        {totalLabel} {totalCount}
++      <span className="ml-auto flex items-center gap-1.5 text-xs text-sidebar-muted-foreground">
++        {memberProjectKeys === undefined && threadPopoutsSupported ? (
++          <WorkspacePopoutsMenu isZh={gt`Copy path` === "复制路径"} />
++        ) : null}
++        <span>
++          {totalLabel} {totalCount}
++        </span>
 +      </span>
 +    </div>
++  );
++}
++
++function WorkspacePopoutsMenu({ isZh }: { isZh: boolean }) {
++  const projectPopouts = useThreadPopoutStore((state) => state.projectPopouts);
++  const presets = useThreadPopoutStore((state) => state.presets);
++  const pendingRestorePopouts = useThreadPopoutStore((state) => state.pendingRestorePopouts);
++  const badgeCount = pendingRestorePopouts.length || projectPopouts.length || presets.length;
++  const hasPending = pendingRestorePopouts.length > 0;
++
++  return (
++    <Menu>
++      <SharedTooltipTrigger
++        side="bottom"
++        label={
++          hasPending
++            ? isZh
++              ? `可恢复上次的 ${pendingRestorePopouts.length} 个独立窗口`
++              : `Restore ${pendingRestorePopouts.length} previous workspace windows`
++            : isZh
++              ? "独立工作区窗口与预设"
++              : "Workspace windows & presets"
++        }
++        render={
++          <MenuTrigger
++            render={
++              <button
++                type="button"
++                aria-label={isZh ? "独立工作区窗口与预设" : "Workspace windows & presets"}
++                className={cn(
++                  "inline-flex h-6 cursor-pointer items-center gap-1 rounded-full px-1.5 text-xs font-medium outline-none transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring",
++                  hasPending
++                    ? "am-running-pill-needs"
++                    : projectPopouts.length > 0
++                      ? "text-sidebar-foreground/85"
++                      : "text-sidebar-muted-foreground",
++                )}
++              />
++            }
++          />
++        }
++      >
++        <AppWindowIcon aria-hidden className="size-3.5 shrink-0" />
++        {badgeCount > 0 ? <span className="tabular-nums text-[0.6875rem]">{badgeCount}</span> : null}
++      </SharedTooltipTrigger>
++
++      <MenuPopup align="end" sideOffset={6} className="w-64">
++        {hasPending ? (
++          <>
++            <MenuGroup>
++              <MenuGroupLabel>
++                {isZh ? "上次会话未恢复" : "Previous session"}
++              </MenuGroupLabel>
++              <MenuItem onClick={() => retryRestoreWorkspacePopouts()}>
++                <RotateCcwIcon className="size-3.5" />
++                <span>
++                  {isZh
++                    ? `恢复上次的 ${pendingRestorePopouts.length} 个窗口`
++                    : `Restore ${pendingRestorePopouts.length} windows`}
++                </span>
++              </MenuItem>
++              <MenuItem onClick={() => dismissPendingRestorePopouts()}>
++                <XIcon className="size-3.5" />
++                <span>{isZh ? "忽略此次恢复" : "Dismiss"}</span>
++              </MenuItem>
++            </MenuGroup>
++            <MenuSeparator />
++          </>
++        ) : null}
++
++        {projectPopouts.length > 0 ? (
++          <>
++            <MenuGroup>
++              <MenuGroupLabel>{isZh ? "已打开的独立窗口" : "Open workspaces"}</MenuGroupLabel>
++              {projectPopouts.map((popout) => {
++                const label = formatProjectPopoutLabel(popout);
++                const isSaved =
++                  popout.presetId != null && presets.some((preset) => preset.id === popout.presetId);
++                return (
++                  <MenuSub key={popout.key}>
++                    <MenuSubTrigger onClick={() => revealProjectPopoutByKey(popout.key)}>
++                      <AppWindowIcon className="size-3.5" />
++                      <span className="min-w-0 flex-1 truncate">{label}</span>
++                      <MenuItemDetail>{popout.projects.length}</MenuItemDetail>
++                    </MenuSubTrigger>
++                    <MenuSubPopup>
++                      <MenuItem onClick={() => revealProjectPopoutByKey(popout.key)}>
++                        <AppWindowIcon className="size-3.5" />
++                        <span>{isZh ? "切到此窗口" : "Focus window"}</span>
++                      </MenuItem>
++                      <MenuItem
++                        onClick={() => {
++                          const saved = saveProjectPopoutAsPreset(popout.key);
++                          if (saved) {
++                            toastManager.add({
++                              type: "success",
++                              title: isSaved
++                                ? isZh
++                                  ? `已更新预设「${saved.name}」`
++                                  : `Updated preset "${saved.name}"`
++                                : isZh
++                                  ? `已保存预设「${saved.name}」`
++                                  : `Saved preset "${saved.name}"`,
++                            });
++                          }
++                        }}
++                      >
++                        {isSaved ? (
++                          <BookmarkCheckIcon className="size-3.5" />
++                        ) : (
++                          <BookmarkIcon className="size-3.5" />
++                        )}
++                        <span>
++                          {isSaved
++                            ? isZh
++                              ? "更新预设"
++                              : "Update preset"
++                            : isZh
++                              ? "保存为预设"
++                              : "Save as preset"}
++                        </span>
++                      </MenuItem>
++                      <MenuSeparator />
++                      <MenuItem
++                        variant="destructive"
++                        onClick={() => closeProjectPopoutByKey(popout.key)}
++                      >
++                        <XIcon className="size-3.5" />
++                        <span>{isZh ? "关闭窗口" : "Close window"}</span>
++                      </MenuItem>
++                    </MenuSubPopup>
++                  </MenuSub>
++                );
++              })}
++            </MenuGroup>
++            {presets.length > 0 ? <MenuSeparator /> : null}
++          </>
++        ) : null}
++
++        {presets.length > 0 ? (
++          <MenuGroup>
++            <MenuGroupLabel>{isZh ? "工作区预设" : "Saved presets"}</MenuGroupLabel>
++            {presets.map((preset) => {
++              const isOpen = projectPopouts.some((p) => p.presetId === preset.id);
++              const detail = preset.projects.map((p) => p.displayName).join(" + ");
++              return (
++                <MenuItem
++                  key={preset.id}
++                  onClick={() => openWorkspacePreset(preset)}
++                >
++                  <BookmarkCheckIcon
++                    className={cn("size-3.5", isOpen ? "text-info-foreground" : "opacity-70")}
++                  />
++                  <span className="min-w-0 flex-1 truncate">{preset.name}</span>
++                  <MenuItemDetail className="max-w-24 truncate">{detail}</MenuItemDetail>
++                </MenuItem>
++              );
++            })}
++            {presets.length >= 2 ? (
++              <MenuItem
++                onClick={() => {
++                  for (const preset of presets) openWorkspacePreset(preset);
++                }}
++              >
++                <AppWindowIcon className="size-3.5" />
++                <span>{isZh ? "一键打开全部预设" : "Open all presets"}</span>
++              </MenuItem>
++            ) : null}
++            <MenuSeparator />
++            <MenuSub>
++              <MenuSubTrigger>
++                <Trash2Icon className="size-3.5" />
++                <span>{isZh ? "删除预设" : "Delete preset"}</span>
++              </MenuSubTrigger>
++              <MenuSubPopup>
++                {presets.map((preset) => (
++                  <MenuItem
++                    key={preset.id}
++                    variant="destructive"
++                    onClick={() => {
++                      deleteProjectPopoutPreset(preset.id);
++                      toastManager.add({
++                        type: "info",
++                        title: isZh
++                          ? `已删除预设「${preset.name}」`
++                          : `Deleted preset "${preset.name}"`,
++                      });
++                    }}
++                  >
++                    <Trash2Icon className="size-3.5" />
++                    <span className="min-w-0 flex-1 truncate">{preset.name}</span>
++                  </MenuItem>
++                ))}
++              </MenuSubPopup>
++            </MenuSub>
++          </MenuGroup>
++        ) : projectPopouts.length === 0 && !hasPending ? (
++          <div className="px-2.5 py-2 text-xs text-muted-foreground">
++            {isZh
++              ? "右键项目文件夹打开独立窗口后，可点顶栏书签按钮保存为预设。"
++              : "Pop out a project folder, then click the bookmark icon in its header to save a preset."}
++          </div>
++        ) : null}
++      </MenuPopup>
++    </Menu>
 +  );
 +}
 +
  export function SidebarBrandWidthProbe({
    isElectron,
    onWidthChange,
-@@ -179,6 +323,94 @@ function HistoryNavigationButton({
+@@ -179,6 +563,151 @@ function HistoryNavigationButton({
    );
  }
  
@@ -1807,43 +2067,100 @@ index ad171932..5ae23f59 100644
 +    );
 +  }
 +
++  const presets = useThreadPopoutStore((state) => state.presets);
++  const isSavedPreset =
++    popout.presetId != null && presets.some((preset) => preset.id === popout.presetId);
++
++  const handleSavePreset = () => {
++    const saved = saveProjectPopoutAsPreset(popout.key);
++    if (!saved) return;
++    toastManager.add({
++      type: "success",
++      title: isSavedPreset
++        ? isZh
++          ? `已更新工作区预设「${saved.name}」`
++          : `Updated workspace preset "${saved.name}"`
++        : isZh
++          ? `已保存工作区预设「${saved.name}」`
++          : `Saved workspace preset "${saved.name}"`,
++    });
++  };
++
 +  return (
-+    <SharedTooltipTrigger
-+      side="bottom"
-+      label={
-+        <span className="flex flex-col gap-0.5">
-+          <span className="font-medium">{projectNames}</span>
-+          <span className="opacity-75">
-+            {isZh ? "双击重命名此独立窗口" : "Double-click to rename workspace"}
++    <div className="relative z-10 ml-[var(--workspace-titlebar-content-left)] hidden h-7 min-w-0 flex-1 items-center gap-0.5 md:flex">
++      <SharedTooltipTrigger
++        side="bottom"
++        label={
++          <span className="flex flex-col gap-0.5">
++            <span className="font-medium">{projectNames}</span>
++            <span className="opacity-75">
++              {isZh ? "双击重命名此独立窗口" : "Double-click to rename workspace"}
++            </span>
 +          </span>
-+        </span>
-+      }
-+      render={
-+        <button
-+          type="button"
-+          onDoubleClick={() => {
-+            setDraft(popout.customTitle ?? "");
-+            setEditing(true);
-+          }}
-+          className={cn(
-+            "relative z-10 ml-[var(--workspace-titlebar-content-left)] hidden h-7 max-w-full min-w-0 cursor-text items-center gap-1.5 overflow-hidden rounded-md px-1 text-left outline-hidden [-webkit-app-region:no-drag] ring-ring focus-visible:ring-2 focus-visible:ring-inset md:flex",
-+            onBackdrop
-+              ? "text-white hover:bg-white/12"
-+              : "text-foreground hover:bg-sidebar-row-hover",
-+          )}
-+        />
-+      }
-+    >
-+      <AppWindowIcon aria-hidden className="size-3.5 shrink-0 opacity-85" />
-+      <span className="min-w-0 truncate text-sm font-medium tracking-tight">{label}</span>
-+    </SharedTooltipTrigger>
++        }
++        render={
++          <button
++            type="button"
++            onDoubleClick={() => {
++              setDraft(popout.customTitle ?? "");
++              setEditing(true);
++            }}
++            className={cn(
++              "flex h-7 min-w-0 flex-1 cursor-text items-center gap-1.5 overflow-hidden rounded-md px-1 text-left outline-hidden [-webkit-app-region:no-drag] ring-ring focus-visible:ring-2 focus-visible:ring-inset",
++              onBackdrop
++                ? "text-white hover:bg-white/12"
++                : "text-foreground hover:bg-sidebar-row-hover",
++            )}
++          />
++        }
++      >
++        <AppWindowIcon aria-hidden className="size-3.5 shrink-0 opacity-85" />
++        <span className="min-w-0 truncate text-sm font-medium tracking-tight">{label}</span>
++      </SharedTooltipTrigger>
++
++      <SharedTooltipTrigger
++        side="bottom"
++        label={
++          isSavedPreset
++            ? isZh
++              ? "已保存预设（点击更新当前项目组合）"
++              : "Saved preset (click to update)"
++            : isZh
++              ? "保存当前项目组合为工作区预设"
++              : "Save workspace as preset"
++        }
++        render={
++          <button
++            type="button"
++            aria-label={isZh ? "保存为工作区预设" : "Save workspace preset"}
++            onClick={handleSavePreset}
++            className={cn(
++              "flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md outline-hidden [-webkit-app-region:no-drag] ring-ring focus-visible:ring-2 focus-visible:ring-inset",
++              onBackdrop
++                ? isSavedPreset
++                  ? "text-white hover:bg-white/15"
++                  : "text-white/70 hover:bg-white/15 hover:text-white"
++                : isSavedPreset
++                  ? "text-info-foreground hover:bg-sidebar-row-hover"
++                  : "text-muted-foreground hover:bg-sidebar-row-hover hover:text-foreground",
++            )}
++          />
++        }
++      >
++        {isSavedPreset ? (
++          <BookmarkCheckIcon className="size-3.5" />
++        ) : (
++          <BookmarkIcon className="size-3.5" />
++        )}
++      </SharedTooltipTrigger>
++    </div>
 +  );
 +}
 +
  function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
    const gt = useGT();
    const router = useRouter();
-@@ -202,7 +434,7 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
+@@ -202,7 +731,7 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
    );
  }
  
@@ -1852,7 +2169,7 @@ index ad171932..5ae23f59 100644
    return (
      <span className="inline-flex min-w-0 items-baseline gap-1 text-sm font-medium tracking-tight">
        <T3Wordmark aria-hidden className="size-3.5 shrink-0 self-center" />
-@@ -210,14 +442,6 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
+@@ -210,14 +739,6 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
          {/* oxlint-disable-next-line t3code/no-untranslated-copy -- build name */}
          {"Agent Map"}
        </span>
@@ -3441,10 +3758,10 @@ index 9700044f..a4ccd2b8 100644
    if (place === "panel" && panelRef !== null) {
      useRightPanelStore.getState().openLinkedThread(panelRef, target);
 diff --git a/apps/web/src/threadPopoutActions.ts b/apps/web/src/threadPopoutActions.ts
-index 08ea7b0c..a9830f6c 100644
+index 08ea7b0c..65395536 100644
 --- a/apps/web/src/threadPopoutActions.ts
 +++ b/apps/web/src/threadPopoutActions.ts
-@@ -4,7 +4,13 @@ import { type M, msg } from "gt-react";
+@@ -4,7 +4,17 @@ import { type M, msg } from "gt-react";
  
  import { toastManager } from "./components/ui/toast";
  import { useOwnerWindow } from "./lib/ownerWindow";
@@ -3452,14 +3769,18 @@ index 08ea7b0c..a9830f6c 100644
 +import {
 +  closeThreadPopout,
 +  openProjectPopout,
++  openProjectPopoutPreset,
 +  openThreadPopout,
++  restorePendingProjectPopouts,
++  restorePersistedProjectPopouts,
 +  useThreadPopoutStore,
 +  type OpenProjectPopoutInput,
++  type ProjectPopoutPreset,
 +} from "./threadPopoutStore";
  import { buildThreadRouteParams } from "./threadRoutes";
  
  /** Opens the thread in its own window. A failure leaves the thread where it is and says so. */
-@@ -21,6 +27,20 @@ export function popOutThread(threadRef: ScopedThreadRef, m: M): void {
+@@ -21,6 +31,44 @@ export function popOutThread(threadRef: ScopedThreadRef, m: M): void {
    }, reportFailure);
  }
  
@@ -3477,11 +3798,35 @@ index 08ea7b0c..a9830f6c 100644
 +  }, reportFailure);
 +}
 +
++/** Opens (or focuses) a saved multi-project workspace preset. */
++export function openWorkspacePreset(preset: ProjectPopoutPreset, m?: M): void {
++  void openProjectPopoutPreset(preset, () => import("./components/threadPopoutChat")).then(
++    (opened) => {
++      if (!opened && m) {
++        toastManager.add({
++          type: "error",
++          title: m(msg("Could not open the thread window")),
++        });
++      }
++    },
++  );
++}
++
++/** Auto-restores project workspace pop-out windows persisted from the previous session. */
++export function autoRestoreWorkspacePopouts(): void {
++  void restorePersistedProjectPopouts(() => import("./components/threadPopoutChat"));
++}
++
++/** Retries restoring any persisted workspace pop-outs that did not auto-open. */
++export function retryRestoreWorkspacePopouts(): void {
++  void restorePendingProjectPopouts(() => import("./components/threadPopoutChat"));
++}
++
  /**
   * For the chat a thread pop-out shows: closes the window and shows its thread in the main window,
   * which comes to the front. Null in the main window, which has nowhere to return to.
 diff --git a/apps/web/src/threadPopoutStore.ts b/apps/web/src/threadPopoutStore.ts
-index d99bf020..eff0a8ff 100644
+index d99bf020..55d5d791 100644
 --- a/apps/web/src/threadPopoutStore.ts
 +++ b/apps/web/src/threadPopoutStore.ts
 @@ -1,6 +1,6 @@
@@ -3492,7 +3837,7 @@ index d99bf020..eff0a8ff 100644
  import { isMacPlatform } from "@t3tools/shared/keybindings";
  import { create } from "zustand";
  
-@@ -23,6 +23,53 @@ export interface ThreadPopout {
+@@ -23,6 +23,220 @@ export interface ThreadPopout {
    readonly stopMirroringStyles: () => void;
  }
  
@@ -3505,10 +3850,14 @@ index d99bf020..eff0a8ff 100644
 +
 +export interface ProjectPopout {
 +  readonly key: string;
++  /** Stable id across reloads/restarts for persistence. */
++  readonly persistedId: string;
 +  /** The window's name, which is how the desktop app finds it. */
 +  readonly name: string;
 +  /** Optional user-defined workspace name (double-click header to edit). */
 +  readonly customTitle?: string | null | undefined;
++  /** Optional linked workspace preset id. */
++  readonly presetId?: string | null | undefined;
 +  /** Projects freely assigned to this independent workspace window. */
 +  readonly projects: ReadonlyArray<PopoutProjectEntry>;
 +  readonly initialThreadRef: ScopedThreadRef | null;
@@ -3529,6 +3878,169 @@ index d99bf020..eff0a8ff 100644
 +export interface OpenProjectPopoutInput {
 +  readonly projects: ReadonlyArray<PopoutProjectEntry>;
 +  readonly initialThreadRef?: ScopedThreadRef | null | undefined;
++  readonly customTitle?: string | null | undefined;
++  readonly presetId?: string | null | undefined;
++  readonly persistedId?: string | undefined;
++}
++
++export interface SavedProjectPopout {
++  readonly id: string;
++  readonly customTitle?: string | null | undefined;
++  readonly presetId?: string | null | undefined;
++  readonly projects: ReadonlyArray<PopoutProjectEntry>;
++  readonly lastThreadRef?: ScopedThreadRef | null | undefined;
++}
++
++export interface ProjectPopoutPreset {
++  readonly id: string;
++  readonly name: string;
++  readonly projects: ReadonlyArray<PopoutProjectEntry>;
++  readonly createdAt: number;
++}
++
++const ACTIVE_PROJECT_POPOUTS_STORAGE_KEY = "t3code:project-popouts:active:v1";
++const PROJECT_POPOUT_PRESETS_STORAGE_KEY = "t3code:project-popouts:presets:v1";
++
++function newPopoutPersistId(prefix: string): string {
++  return `${prefix}:${Date.now().toString(36)}:${Math.random().toString(36).slice(2, 8)}`;
++}
++
++function isValidProjectEntry(value: unknown): value is PopoutProjectEntry {
++  if (typeof value !== "object" || value === null) return false;
++  const candidate = value as Partial<PopoutProjectEntry>;
++  return (
++    typeof candidate.projectKey === "string" &&
++    typeof candidate.displayName === "string" &&
++    typeof candidate.defaultProjectRef === "object" &&
++    candidate.defaultProjectRef !== null &&
++    typeof candidate.defaultProjectRef.environmentId === "string" &&
++    typeof candidate.defaultProjectRef.projectId === "string" &&
++    Array.isArray(candidate.memberProjectRefs) &&
++    candidate.memberProjectRefs.length > 0
++  );
++}
++
++function isValidThreadRef(value: unknown): value is ScopedThreadRef {
++  if (typeof value !== "object" || value === null) return false;
++  const candidate = value as Partial<ScopedThreadRef>;
++  return typeof candidate.environmentId === "string" && typeof candidate.threadId === "string";
++}
++
++function readStoredActiveProjectPopouts(): ReadonlyArray<SavedProjectPopout> {
++  if (typeof window === "undefined") return [];
++  try {
++    const raw = window.localStorage.getItem(ACTIVE_PROJECT_POPOUTS_STORAGE_KEY);
++    if (!raw) return [];
++    const parsed: unknown = JSON.parse(raw);
++    if (!Array.isArray(parsed)) return [];
++    const result: SavedProjectPopout[] = [];
++    for (const item of parsed) {
++      if (typeof item !== "object" || item === null) continue;
++      const entry = item as Partial<SavedProjectPopout>;
++      if (!Array.isArray(entry.projects)) continue;
++      const validProjects = entry.projects.filter(isValidProjectEntry);
++      if (validProjects.length === 0) continue;
++      result.push({
++        id: typeof entry.id === "string" ? entry.id : newPopoutPersistId("win"),
++        customTitle: typeof entry.customTitle === "string" ? entry.customTitle : null,
++        presetId: typeof entry.presetId === "string" ? entry.presetId : null,
++        projects: validProjects,
++        lastThreadRef: isValidThreadRef(entry.lastThreadRef) ? entry.lastThreadRef : null,
++      });
++    }
++    return result;
++  } catch {
++    return [];
++  }
++}
++
++function writeStoredActiveProjectPopouts(entries: ReadonlyArray<SavedProjectPopout>): void {
++  if (typeof window === "undefined") return;
++  try {
++    if (entries.length === 0) {
++      window.localStorage.removeItem(ACTIVE_PROJECT_POPOUTS_STORAGE_KEY);
++    } else {
++      window.localStorage.setItem(ACTIVE_PROJECT_POPOUTS_STORAGE_KEY, JSON.stringify(entries));
++    }
++  } catch {
++    // ignore storage quota errors
++  }
++}
++
++function readStoredProjectPopoutPresets(): ReadonlyArray<ProjectPopoutPreset> {
++  if (typeof window === "undefined") return [];
++  try {
++    const raw = window.localStorage.getItem(PROJECT_POPOUT_PRESETS_STORAGE_KEY);
++    if (!raw) return [];
++    const parsed: unknown = JSON.parse(raw);
++    if (!Array.isArray(parsed)) return [];
++    const result: ProjectPopoutPreset[] = [];
++    for (const item of parsed) {
++      if (typeof item !== "object" || item === null) continue;
++      const entry = item as Partial<ProjectPopoutPreset>;
++      if (typeof entry.id !== "string" || typeof entry.name !== "string") continue;
++      if (!Array.isArray(entry.projects)) continue;
++      const validProjects = entry.projects.filter(isValidProjectEntry);
++      if (validProjects.length === 0) continue;
++      result.push({
++        id: entry.id,
++        name: entry.name,
++        projects: validProjects,
++        createdAt: typeof entry.createdAt === "number" ? entry.createdAt : Date.now(),
++      });
++    }
++    return result;
++  } catch {
++    return [];
++  }
++}
++
++function writeStoredProjectPopoutPresets(presets: ReadonlyArray<ProjectPopoutPreset>): void {
++  if (typeof window === "undefined") return;
++  try {
++    if (presets.length === 0) {
++      window.localStorage.removeItem(PROJECT_POPOUT_PRESETS_STORAGE_KEY);
++    } else {
++      window.localStorage.setItem(PROJECT_POPOUT_PRESETS_STORAGE_KEY, JSON.stringify(presets));
++    }
++  } catch {
++    // ignore storage quota errors
++  }
++}
++
++let preservingForShutdown = false;
++let restoringProjectPopouts = false;
++let hasTriggeredAutoRestore = false;
++let watchingMainWindowUnload = false;
++
++function watchMainWindowUnload(): void {
++  if (watchingMainWindowUnload || typeof window === "undefined") return;
++  watchingMainWindowUnload = true;
++  const preserve = () => {
++    preservingForShutdown = true;
++  };
++  window.addEventListener("beforeunload", preserve);
++  window.addEventListener("pagehide", preserve);
++}
++
++function toSavedProjectPopout(popout: ProjectPopout): SavedProjectPopout {
++  return {
++    id: popout.persistedId,
++    customTitle: popout.customTitle ?? null,
++    presetId: popout.presetId ?? null,
++    projects: popout.projects,
++    lastThreadRef: popout.threadRef ?? popout.initialThreadRef ?? null,
++  };
++}
++
++function persistActiveProjectPopouts(): void {
++  if (preservingForShutdown || restoringProjectPopouts) return;
++  const state = useThreadPopoutStore.getState();
++  const entries: SavedProjectPopout[] = [
++    ...state.projectPopouts.map(toSavedProjectPopout),
++    ...state.pendingRestorePopouts,
++  ];
++  writeStoredActiveProjectPopouts(entries);
 +}
 +
 +export function formatProjectPopoutLabel(
@@ -3546,11 +4058,15 @@ index d99bf020..eff0a8ff 100644
  /**
   * Threads shown in their own window. The window is an empty document this page draws into, so a
   * pop-out shares this page's connections, drafts and thread state instead of starting a client.
-@@ -32,14 +79,28 @@ export interface ThreadPopout {
+@@ -32,14 +246,39 @@ export interface ThreadPopout {
   */
  export const useThreadPopoutStore = create<{
    readonly popouts: ReadonlyArray<ThreadPopout>;
 +  readonly projectPopouts: ReadonlyArray<ProjectPopout>;
++  /** Saved workspace presets for 1-click opening. */
++  readonly presets: ReadonlyArray<ProjectPopoutPreset>;
++  /** Persisted windows from last session that could not auto-open (fallback 1-click restore). */
++  readonly pendingRestorePopouts: ReadonlyArray<SavedProjectPopout>;
    /**
     * The quote each pop-out last went to, by thread key. The main window keeps a quote in its URL;
     * a pop-out must leave that URL alone.
@@ -3560,7 +4076,14 @@ index d99bf020..eff0a8ff 100644
 +  /** The pop-out the user last worked in, by key; null when that is the main window. */
    readonly workingKey: string | null;
 -}>(() => ({ popouts: [], citations: {}, workingKey: null }));
-+}>(() => ({ popouts: [], projectPopouts: [], citations: {}, workingKey: null }));
++}>(() => ({
++  popouts: [],
++  projectPopouts: [],
++  presets: readStoredProjectPopoutPresets(),
++  pendingRestorePopouts: [],
++  citations: {},
++  workingKey: null,
++}));
 +
 +export function hasPopoutWindow(
 +  state: {
@@ -3577,7 +4100,7 @@ index d99bf020..eff0a8ff 100644
  
  export interface ThreadPopoutCitation {
    readonly citation: AssistantCitation;
-@@ -58,18 +119,105 @@ function findThreadPopout(threadRef: ScopedThreadRef): ThreadPopout | undefined
+@@ -58,18 +297,246 @@ function findThreadPopout(threadRef: ScopedThreadRef): ThreadPopout | undefined
    return useThreadPopoutStore.getState().popouts.find((popout) => popout.key === key);
  }
  
@@ -3618,6 +4141,7 @@ index d99bf020..eff0a8ff 100644
 +      return { ...popout, projects: [...popout.projects, entry] };
 +    }),
 +  }));
++  persistActiveProjectPopouts();
 +  revealProjectPopoutByKey(key);
 +}
 +
@@ -3634,6 +4158,7 @@ index d99bf020..eff0a8ff 100644
 +      entry.key === key ? { ...entry, projects: remaining } : entry,
 +    ),
 +  }));
++  persistActiveProjectPopouts();
 +}
 +
 +export function setProjectPopoutTitle(key: string, customTitle: string | null): void {
@@ -3643,6 +4168,7 @@ index d99bf020..eff0a8ff 100644
 +      current.key === key ? { ...current, customTitle: normalized } : current,
 +    ),
 +  }));
++  persistActiveProjectPopouts();
 +}
 +
 +export function setProjectPopoutProjects(
@@ -3655,6 +4181,7 @@ index d99bf020..eff0a8ff 100644
 +      current.key === key ? { ...current, projects: [...projects] } : current,
 +    ),
 +  }));
++  persistActiveProjectPopouts();
 +}
 +
 +export function toggleProjectInPopout(key: string, entry: PopoutProjectEntry): void {
@@ -3668,7 +4195,144 @@ index d99bf020..eff0a8ff 100644
 +        current.key === key ? { ...current, projects: [...current.projects, entry] } : current,
 +      ),
 +    }));
++    persistActiveProjectPopouts();
 +  }
++}
++
++/** Saves (or updates) a pop-out window's project set & title as a reusable workspace preset. */
++export function saveProjectPopoutAsPreset(key: string): ProjectPopoutPreset | null {
++  const popout = findProjectPopoutByKey(key);
++  if (!popout || popout.projects.length === 0) return null;
++  const state = useThreadPopoutStore.getState();
++  const existing = popout.presetId
++    ? state.presets.find((preset) => preset.id === popout.presetId)
++    : undefined;
++  const name = formatProjectPopoutLabel(popout);
++  const saved: ProjectPopoutPreset = {
++    id: existing?.id ?? newPopoutPersistId("preset"),
++    name,
++    projects: [...popout.projects],
++    createdAt: existing?.createdAt ?? Date.now(),
++  };
++  const nextPresets = existing
++    ? state.presets.map((preset) => (preset.id === saved.id ? saved : preset))
++    : [...state.presets, saved];
++  useThreadPopoutStore.setState((current) => ({
++    presets: nextPresets,
++    projectPopouts: current.projectPopouts.map((entry) =>
++      entry.key === key ? { ...entry, presetId: saved.id } : entry,
++    ),
++  }));
++  writeStoredProjectPopoutPresets(nextPresets);
++  persistActiveProjectPopouts();
++  return saved;
++}
++
++/** Deletes a saved workspace preset. */
++export function deleteProjectPopoutPreset(presetId: string): void {
++  const state = useThreadPopoutStore.getState();
++  const nextPresets = state.presets.filter((preset) => preset.id !== presetId);
++  useThreadPopoutStore.setState((current) => ({
++    presets: nextPresets,
++    projectPopouts: current.projectPopouts.map((entry) =>
++      entry.presetId === presetId ? { ...entry, presetId: null } : entry,
++    ),
++  }));
++  writeStoredProjectPopoutPresets(nextPresets);
++  persistActiveProjectPopouts();
++}
++
++/** Opens a saved workspace preset, or reveals its window if already open. */
++export async function openProjectPopoutPreset(
++  preset: ProjectPopoutPreset,
++  loadChat: () => Promise<typeof import("./components/threadPopoutChat")>,
++): Promise<boolean> {
++  const existing = useThreadPopoutStore
++    .getState()
++    .projectPopouts.find((popout) => popout.presetId === preset.id);
++  if (existing) {
++    revealProjectPopoutByKey(existing.key);
++    return true;
++  }
++  return openProjectPopout(
++    {
++      projects: preset.projects,
++      customTitle: preset.name,
++      presetId: preset.id,
++    },
++    loadChat,
++  );
++}
++
++/** Auto-restores project workspace windows persisted from the previous session. */
++export async function restorePersistedProjectPopouts(
++  loadChat: () => Promise<typeof import("./components/threadPopoutChat")>,
++): Promise<void> {
++  if (!threadPopoutsSupported || hasTriggeredAutoRestore) return;
++  hasTriggeredAutoRestore = true;
++  preservingForShutdown = false;
++  const saved = readStoredActiveProjectPopouts();
++  if (saved.length === 0) return;
++  restoringProjectPopouts = true;
++  const failed: SavedProjectPopout[] = [];
++  try {
++    for (const entry of saved) {
++      if (preservingForShutdown) return;
++      const alreadyOpen = useThreadPopoutStore
++        .getState()
++        .projectPopouts.some((popout) => popout.persistedId === entry.id);
++      if (alreadyOpen) continue;
++      const opened = await openProjectPopout(
++        {
++          persistedId: entry.id,
++          projects: entry.projects,
++          customTitle: entry.customTitle ?? null,
++          presetId: entry.presetId ?? null,
++          initialThreadRef: entry.lastThreadRef ?? null,
++        },
++        loadChat,
++      );
++      if (!opened) failed.push(entry);
++    }
++  } finally {
++    restoringProjectPopouts = false;
++    useThreadPopoutStore.setState({ pendingRestorePopouts: failed });
++    persistActiveProjectPopouts();
++  }
++}
++
++/** Manually retries restoring any persisted workspace windows that could not auto-open. */
++export async function restorePendingProjectPopouts(
++  loadChat: () => Promise<typeof import("./components/threadPopoutChat")>,
++): Promise<void> {
++  const pending = useThreadPopoutStore.getState().pendingRestorePopouts;
++  if (pending.length === 0) return;
++  restoringProjectPopouts = true;
++  const stillFailed: SavedProjectPopout[] = [];
++  try {
++    for (const entry of pending) {
++      const opened = await openProjectPopout(
++        {
++          persistedId: entry.id,
++          projects: entry.projects,
++          customTitle: entry.customTitle ?? null,
++          presetId: entry.presetId ?? null,
++          initialThreadRef: entry.lastThreadRef ?? null,
++        },
++        loadChat,
++      );
++      if (!opened) stillFailed.push(entry);
++    }
++  } finally {
++    restoringProjectPopouts = false;
++    useThreadPopoutStore.setState({ pendingRestorePopouts: stillFailed });
++    persistActiveProjectPopouts();
++  }
++}
++
++export function dismissPendingRestorePopouts(): void {
++  useThreadPopoutStore.setState({ pendingRestorePopouts: [] });
++  persistActiveProjectPopouts();
 +}
 +
  /**
@@ -3686,7 +4350,7 @@ index d99bf020..eff0a8ff 100644
    );
  }
  
-@@ -105,10 +253,12 @@ export function showThreadPopoutCitation(
+@@ -105,10 +572,12 @@ export function showThreadPopoutCitation(
  }
  
  /** The pop-out that has the keyboard, if one does. */
@@ -3703,7 +4367,7 @@ index d99bf020..eff0a8ff 100644
  }
  
  /**
-@@ -343,10 +493,116 @@ export async function openThreadPopout(
+@@ -343,10 +812,127 @@ export async function openThreadPopout(
    }
  }
  
@@ -3751,7 +4415,10 @@ index d99bf020..eff0a8ff 100644
 +    ready[0].ensurePierreIconSprite(child.document);
 +    const popout: ProjectPopout = {
 +      key,
++      persistedId: input.persistedId ?? newPopoutPersistId("win"),
 +      name,
++      customTitle: input.customTitle ?? null,
++      presetId: input.presetId ?? null,
 +      projects: [...input.projects],
 +      initialThreadRef: input.initialThreadRef ?? null,
 +      threadRef: input.initialThreadRef ?? null,
@@ -3761,6 +4428,7 @@ index d99bf020..eff0a8ff 100644
 +      ChatView: ready[0].ChatView,
 +      stopMirroringStyles,
 +    };
++    watchMainWindowUnload();
 +    child.addEventListener("pagehide", () => closeProjectPopoutByKey(key));
 +    watchMainWindowFocus();
 +    child.addEventListener("focus", () => useThreadPopoutStore.setState({ workingKey: key }));
@@ -3768,6 +4436,7 @@ index d99bf020..eff0a8ff 100644
 +      projectPopouts: [...state.projectPopouts, popout],
 +      workingKey: child.document.hasFocus() ? key : state.workingKey,
 +    }));
++    persistActiveProjectPopouts();
 +    pending = null;
 +    return true;
 +  } finally {
@@ -3779,6 +4448,8 @@ index d99bf020..eff0a8ff 100644
 +
  /** Closes every pop-out. Nothing draws into them once the part of the app that does is gone. */
  export function closeAllThreadPopouts(): void {
++  // Preserve active project pop-out snapshots in localStorage across reload/shutdown.
++  preservingForShutdown = true;
    for (const cancel of cancelPendingOpens) cancel();
 -  for (const popout of useThreadPopoutStore.getState().popouts) closeThreadPopout(popout.threadRef);
 +  const state = useThreadPopoutStore.getState();
@@ -3786,11 +4457,12 @@ index d99bf020..eff0a8ff 100644
 +  for (const popout of state.projectPopouts) closeProjectPopoutByKey(popout.key);
 +}
 +
-+/** Updates the active thread shown in a project pop-out window (used by toast scoping). */
++/** Updates the active thread shown in a project pop-out window (used by toast scoping & persistence). */
 +export function setProjectPopoutActiveThread(
 +  key: string,
 +  threadRef: ScopedThreadRef | null,
 +): void {
++  let changed = false;
 +  useThreadPopoutStore.setState((state) => {
 +    const current = state.projectPopouts.find((entry) => entry.key === key);
 +    if (!current) return state;
@@ -3800,12 +4472,14 @@ index d99bf020..eff0a8ff 100644
 +    ) {
 +      return state;
 +    }
++    changed = true;
 +    return {
 +      projectPopouts: state.projectPopouts.map((entry) =>
 +        entry.key === key ? { ...entry, threadRef } : entry,
 +      ),
 +    };
 +  });
++  if (changed) persistActiveProjectPopouts();
 +}
 +
 +/** Closes a project workspace pop-out window by key. */
@@ -3816,6 +4490,7 @@ index d99bf020..eff0a8ff 100644
 +    projectPopouts: state.projectPopouts.filter((entry) => entry !== popout),
 +    workingKey: state.workingKey === popout.key ? null : state.workingKey,
 +  }));
++  persistActiveProjectPopouts();
 +  popout.stopMirroringStyles();
 +  popout.window.close();
  }
