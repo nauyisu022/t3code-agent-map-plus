@@ -75,98 +75,87 @@ index 3cff5ae1..0cfe0c3d 100644
      return useThreadPopoutStore.subscribe(cancelIfClosed);
 diff --git a/apps/web/src/components/ProjectPopoutWindow.tsx b/apps/web/src/components/ProjectPopoutWindow.tsx
 new file mode 100644
-index 00000000..2211093c
+index 00000000..a5b7a6c0
 --- /dev/null
 +++ b/apps/web/src/components/ProjectPopoutWindow.tsx
-@@ -0,0 +1,1320 @@
+@@ -0,0 +1,547 @@
 +import { APP_DISPLAY_NAME } from "~/branding";
 +import { useBroadcastMode } from "~/hooks/useBroadcastMode";
-+import { useNowMinute } from "~/hooks/useNowMinute";
-+import { useSidebarProjectGroups } from "~/hooks/useSidebarProjectGroups";
-+import { useThreadActions } from "~/hooks/useThreadActions";
++import { getLocalStorageItem, removeLocalStorageItem } from "~/hooks/useLocalStorage";
++import { useClientSettings, useEnvironmentIdentificationMode } from "~/hooks/useSettings";
++import { ThreadRouteTargetOverrideProvider } from "~/hooks/useThreadRouteTarget";
 +import { useAtomValue } from "@effect/atom-react";
-+import {
-+  scopedThreadKey,
-+  scopeProjectRef,
-+  scopeThreadRef,
-+} from "@t3tools/client-runtime/environment";
-+import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
++import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 +import { threadKey } from "@t3tools/client-runtime/state/entities";
 +import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 +import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
-+import {
-+  hasUnseenCompletion,
-+  resolveThreadListRowStatus,
-+} from "@t3tools/client-runtime/state/thread-status";
 +import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-+import type { ScopedProjectRef, ScopedThreadRef } from "@t3tools/contracts/environment";
-+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
++import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 +import { type NavigateOptions, RouterContextProvider, useRouter } from "@tanstack/react-router";
-+import { useGT, useMessages } from "gt-react";
++import * as Schema from "effect/Schema";
++import { useGT } from "gt-react";
++import { PlusIcon } from "lucide-react";
 +import {
-+  CheckIcon,
-+  ChevronDownIcon,
-+  CircleAlertIcon,
-+  CircleCheckIcon,
-+  CircleDashedIcon,
-+  CircleDotDashedIcon,
-+  FolderPlusIcon,
-+  MessageCircleQuestionIcon,
-+  PanelLeftCloseIcon,
-+  PanelLeftOpenIcon,
-+  PinIcon,
-+  PlusIcon,
-+  SquarePenIcon,
-+  Undo2Icon,
-+  UnplugIcon,
-+  XIcon,
-+} from "lucide-react";
-+import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
++  type CSSProperties,
++  type ReactNode,
++  useEffect,
++  useMemo,
++  useRef,
++  useState,
++  useSyncExternalStore,
++} from "react";
 +import { createPortal } from "react-dom";
 +
 +import { ComposerHandleContext } from "../composerHandleContext";
 +import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
++import { isElectron } from "../env";
 +import { createNewThreadHandler } from "../hooks/useHandleNewThread";
-+import { readNewThreadProjectRef } from "../lib/newThreadProject";
 +import { OwnerWindowContext } from "../lib/ownerWindow";
-+import { resolveThreadOpenRoute } from "../lib/sideChatPane";
-+import { cn } from "../lib/utils";
++import { cn, isMacPlatform } from "../lib/utils";
++import { workspaceAreaProps } from "../lib/workspaceFocus";
 +import { usePanelAnimationSettings } from "../panelAnimations";
 +import type { AppRouter } from "../router";
-+import type { SidebarProjectSnapshot } from "../sidebarProjectGrouping";
-+import {
-+  readThreadShell,
-+  useProjects,
-+  useQuietThreadShell,
-+  useThreadShells,
-+} from "../state/entities";
++import { readThreadShell, useQuietThreadShell, useThreadShells } from "../state/entities";
 +import { environmentThreadShells } from "../state/threads";
 +import { isThreadRoutePathname, type ThreadRouteTarget } from "../threadRoutes";
 +import {
 +  formatProjectPopoutLabel,
-+  removeProjectFromPopout,
 +  revealThreadPopout,
 +  setProjectPopoutActiveThread,
-+  toggleProjectInPopout,
 +  useThreadPopoutStore,
 +  type PopoutProjectEntry,
 +  type ProjectPopout,
 +} from "../threadPopoutStore";
-+import { useUiStateStore } from "../uiStateStore";
 +import type { ChatComposerHandle } from "./chat/ChatComposer";
 +import { ConfirmDialogHost } from "./ConfirmDialogHost";
-+import { ProjectFavicon, ThreadGroupIcon } from "./ProjectFavicon";
 +import { QuitHoldOverlay } from "./QuitHoldOverlay";
-+import { resolveThreadLastVisitedAt } from "./Sidebar.logic";
++import ThreadSidebar from "./Sidebar";
++import { SidebarBrandWidthProbe } from "./sidebar/SidebarChrome";
++import type { SidebarRouteReveal } from "./sidebar/routeReveal";
++import { useSidebarStageBackdropVariant } from "./SidebarStageBackdrop";
 +import {
-+  SidebarNestedSubagents,
-+  SidebarSubagentsCollapsedBadge,
-+  SidebarSubagentsToggle,
-+} from "./sidebar/SidebarNestedSubagents";
++  clampThreadSidebarWidth,
++  resolveInitialThreadSidebarWidth,
++  resolveThreadSidebarMaximumWidth,
++  resolveThreadSidebarMinimumWidth,
++  THREAD_MAIN_CONTENT_MIN_WIDTH,
++  THREAD_SIDEBAR_WIDTH_STORAGE_KEY,
++} from "./threadSidebarWidth";
 +import { Button } from "./ui/button";
 +import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "./ui/empty";
 +import { PortalContainerContext } from "./ui/portal-container";
 +import { SharedTooltipProvider, SharedTooltipTrigger } from "./ui/shared-tooltip";
++import {
++  Sidebar,
++  SidebarInset,
++  SidebarProvider,
++  SidebarRail,
++  SidebarTrigger,
++  useSidebar,
++  useSidebarVisibility,
++} from "./ui/sidebar";
++
++const MACOS_TRAFFIC_LIGHTS_LEFT_INSET = "var(--desktop-window-controls-inset, 90px)";
 +
 +function buildMemberSet(projects: ReadonlyArray<PopoutProjectEntry>): Set<string> {
 +  const set = new Set<string>();
@@ -265,40 +254,41 @@ index 00000000..2211093c
 +  return Object.create(router, { navigate: { value: navigate } });
 +}
 +
-+interface GroupedEntry {
-+  readonly kind: "group";
-+  readonly group: ThreadGroup;
-+  readonly members: ReadonlyArray<EnvironmentThreadShell>;
-+}
-+
-+interface SingleEntry {
-+  readonly kind: "thread";
-+  readonly shell: EnvironmentThreadShell;
-+}
-+
-+type SidebarEntry = GroupedEntry | SingleEntry;
-+
-+function buildProjectSidebarEntries(
-+  threads: ReadonlyArray<EnvironmentThreadShell>,
-+): ReadonlyArray<SidebarEntry> {
-+  const entries: SidebarEntry[] = [];
-+  const groupMembersById = new Map<string, EnvironmentThreadShell[]>();
-+  for (const shell of threads) {
-+    const group = shell.group;
-+    if (!group) {
-+      entries.push({ kind: "thread", shell });
-+      continue;
-+    }
-+    const existing = groupMembersById.get(group.id);
-+    if (existing) {
-+      existing.push(shell);
-+      continue;
-+    }
-+    const members = [shell];
-+    groupMembersById.set(group.id, members);
-+    entries.push({ kind: "group", group, members });
++function readInitialThreadSidebarWidth(): number {
++  try {
++    return resolveInitialThreadSidebarWidth(
++      getLocalStorageItem(THREAD_SIDEBAR_WIDTH_STORAGE_KEY, Schema.Finite),
++    );
++  } catch {
++    return resolveInitialThreadSidebarWidth(null);
 +  }
-+  return entries;
++}
++
++function usePopoutViewportWidth(view: Window): number {
++  return useSyncExternalStore(
++    (onChange) => {
++      view.addEventListener("resize", onChange);
++      return () => view.removeEventListener("resize", onChange);
++    },
++    () => view.innerWidth,
++  );
++}
++
++function usePopoutWindowFullscreen(view: Window): boolean {
++  const [fullscreen, setFullscreen] = useState(() =>
++    view.document.body.hasAttribute("data-window-fullscreen"),
++  );
++  useEffect(() => {
++    const sync = () => setFullscreen(view.document.body.hasAttribute("data-window-fullscreen"));
++    sync();
++    const observer = new MutationObserver(sync);
++    observer.observe(view.document.body, {
++      attributes: true,
++      attributeFilter: ["data-window-fullscreen"],
++    });
++    return () => observer.disconnect();
++  }, [view]);
++  return fullscreen;
 +}
 +
 +function compareProjectThreads(a: EnvironmentThreadShell, b: EnvironmentThreadShell): number {
@@ -310,319 +300,53 @@ index 00000000..2211093c
 +  return bTime - aTime;
 +}
 +
-+function snapshotToPopoutEntry(group: SidebarProjectSnapshot): PopoutProjectEntry {
-+  return {
-+    projectKey: group.projectKey,
-+    displayName: group.displayName,
-+    defaultProjectRef: readNewThreadProjectRef(scopeProjectRef(group.environmentId, group.id)),
-+    memberProjectRefs: group.memberProjectRefs,
-+  };
-+}
-+
-+function ProjectThreadStatusIcon({
-+  shell,
-+  threadKey: key,
-+}: {
-+  readonly shell: EnvironmentThreadShell;
-+  readonly threadKey: string;
-+}) {
++function PopoutSidebarControl() {
 +  const gt = useGT();
-+  const localLastVisitedAt = useUiStateStore((state) => state.threadLastVisitedAtById[key]);
-+  const thread = {
-+    ...shell,
-+    lastVisitedAt: resolveThreadLastVisitedAt(shell.lastVisitedAt, localLastVisitedAt),
-+  };
-+  const status = resolveThreadListRowStatus(thread);
-+  switch (status) {
-+    case "preparing":
-+    case "working":
-+      return (
-+        <CircleDashedIcon
-+          role="img"
-+          aria-label={gt({ context: "thread status" })`Working`}
-+          className="size-3.5 shrink-0 text-info-foreground visible-animate-spin"
-+        />
-+      );
-+    case "waiting":
-+      return (
-+        <CircleDotDashedIcon
-+          role="img"
-+          aria-label={gt({ context: "thread status" })`Waiting`}
-+          className="size-3.5 shrink-0 text-muted-foreground"
-+        />
-+      );
-+    case "approval":
-+    case "input":
-+    case "action":
-+    case "request":
-+      return (
-+        <MessageCircleQuestionIcon
-+          role="img"
-+          aria-label={gt`Needs you`}
-+          className="size-3.5 shrink-0 text-warning-foreground"
-+        />
-+      );
-+    case "connecting":
-+    case "reconnecting":
-+    case "offline":
-+      return (
-+        <UnplugIcon
-+          role="img"
-+          aria-label={gt`Offline`}
-+          className="size-3.5 shrink-0 text-muted-foreground"
-+        />
-+      );
-+    case "limited":
-+    case "failed":
-+      return (
-+        <CircleAlertIcon
-+          role="img"
-+          aria-label={gt({ context: "thread status" })`Failed`}
-+          className="size-3.5 shrink-0 text-error-foreground"
-+        />
-+      );
-+    case "ready":
-+      return hasUnseenCompletion(thread) ? (
-+        <CircleCheckIcon
-+          role="img"
-+          aria-label={gt({ context: "thread status" })`Done`}
-+          className="size-3.5 shrink-0 text-success-foreground"
-+        />
-+      ) : null;
-+  }
-+}
-+
-+function ProjectThreadRelativeTime({ timestamp }: { readonly timestamp: string | null }) {
-+  const nowMinute = useNowMinute();
-+  const m = useMessages();
-+  if (timestamp === null) return null;
++  const isSidebarVisible = useSidebarVisibility();
++  const environmentIdentificationMode = useEnvironmentIdentificationMode();
++  const stageBackdropVariant = useSidebarStageBackdropVariant(environmentIdentificationMode);
 +  return (
-+    <span className="shrink-0 text-[0.71875rem] tabular-nums text-secondary-label">
-+      {formatCompactRelativeTime(timestamp, m, Date.parse(`${nowMinute}:00.000Z`))}
-+    </span>
-+  );
-+}
-+
-+function ProjectSidebarThreadItem({
-+  shell,
-+  selectedMainRef,
-+  inGroup,
-+  isLastInGroup,
-+  onSelectThread,
-+  onSelectChild,
-+  onSetSettled,
-+  onDeleteSideChat,
-+}: {
-+  readonly shell: EnvironmentThreadShell;
-+  readonly selectedMainRef: ScopedThreadRef | null;
-+  readonly inGroup?: boolean;
-+  readonly isLastInGroup?: boolean;
-+  readonly onSelectThread: (ref: ScopedThreadRef) => void;
-+  readonly onSelectChild: (childRef: ScopedThreadRef, childShell: EnvironmentThreadShell) => void;
-+  readonly onSetSettled: (ref: ScopedThreadRef, settled: boolean) => void;
-+  readonly onDeleteSideChat: (ref: ScopedThreadRef) => void;
-+}) {
-+  const gt = useGT();
-+  const ref = scopeThreadRef(shell.environmentId, shell.id);
-+  const key = scopedThreadKey(ref);
-+  const isSelected =
-+    selectedMainRef !== null &&
-+    selectedMainRef.environmentId === ref.environmentId &&
-+    selectedMainRef.threadId === ref.threadId;
-+  const isSettled = shell.settledOverride === "settled";
-+  const settleLabel = isSettled ? gt`Un-settle thread` : gt`Settle thread`;
-+  const activityTimestamp = resolveThreadActivityTimestamp(shell);
-+
-+  return (
-+    <li
-+      data-thread-item
-+      className={cn(
-+        "relative",
-+        inGroup && "am-group-card-row px-1",
-+        inGroup && isLastInGroup && "am-group-card-last pb-1",
-+      )}
++    <div
++      className="pointer-events-none fixed left-[var(--workspace-controls-left)] top-[var(--workspace-controls-top)] z-50 flex h-[var(--workspace-topbar-height)] items-center"
++      data-sidebar-control=""
 +    >
-+      <div
-+        data-testid={inGroup ? "sidebar-row-outline" : "sidebar-row-folder"}
-+        className="group/project-row relative flex min-w-0 items-center"
-+      >
-+        <SidebarSubagentsToggle threadRef={ref} title={shell.title} />
-+        <button
-+          type="button"
-+          onClick={() => onSelectThread(ref)}
-+          aria-current={isSelected ? "page" : undefined}
-+          className={cn(
-+            "flex h-7 min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md ps-4.5 pe-2 text-left text-[0.84375rem] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-+            isSelected
-+              ? "bg-sidebar-row-active text-sidebar-foreground font-medium not-focus-visible:light:ring-1 not-focus-visible:light:ring-inset not-focus-visible:light:ring-sidebar-border/70"
-+              : "text-sidebar-foreground/88 hover:bg-sidebar-row-hover hover:text-foreground",
-+          )}
-+        >
-+          {shell.pinnedAt != null ? (
-+            <PinIcon className="size-3 shrink-0 text-muted-foreground/70" aria-hidden />
-+          ) : null}
-+          <span className="min-w-0 flex-1 truncate">{shell.title}</span>
-+          <SidebarSubagentsCollapsedBadge threadRef={ref} />
-+          <span className="flex shrink-0 items-center gap-1 group-any-hover/project-row:opacity-0 group-has-[[data-settle]:focus-visible]/project-row:opacity-0">
-+            <ProjectThreadStatusIcon shell={shell} threadKey={key} />
-+            <ProjectThreadRelativeTime timestamp={activityTimestamp} />
-+          </span>
-+        </button>
-+        <SharedTooltipTrigger
-+          side="right"
-+          label={settleLabel}
-+          render={
-+            <button
-+              type="button"
-+              data-settle
-+              aria-label={settleLabel}
-+              onClick={(event) => {
-+                event.stopPropagation();
-+                onSetSettled(ref, !isSettled);
-+              }}
-+              className="pointer-events-none absolute inset-y-0 end-0 flex cursor-pointer items-center rounded-md ps-1.5 pe-2 text-muted-foreground opacity-0 outline-none hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring group-any-hover/project-row:pointer-events-auto group-any-hover/project-row:opacity-100"
-+            />
-+          }
-+        >
-+          {isSettled ? <Undo2Icon className="size-3.5" /> : <CheckIcon className="size-3.5" />}
-+        </SharedTooltipTrigger>
-+      </div>
-+      <SidebarNestedSubagents
-+        threadRef={ref}
-+        activeMainRef={selectedMainRef}
-+        onSelectChild={onSelectChild}
-+        onSetSettled={onSetSettled}
-+        onDeleteSideChat={onDeleteSideChat}
-+      />
-+    </li>
-+  );
-+}
-+
-+function ProjectEntriesList({
-+  projectEntry,
-+  entries,
-+  selectedMainRef,
-+  collapsedGroups,
-+  setCollapsedGroups,
-+  onSelectThread,
-+  onSelectChild,
-+  onSetSettled,
-+  onDeleteSideChat,
-+  onNewThreadInGroup,
-+  emptyLabel,
-+}: {
-+  readonly projectEntry: PopoutProjectEntry;
-+  readonly entries: ReadonlyArray<SidebarEntry>;
-+  readonly selectedMainRef: ScopedThreadRef | null;
-+  readonly collapsedGroups: Readonly<Record<string, boolean>>;
-+  readonly setCollapsedGroups: (
-+    updater: (prev: Readonly<Record<string, boolean>>) => Readonly<Record<string, boolean>>,
-+  ) => void;
-+  readonly onSelectThread: (ref: ScopedThreadRef) => void;
-+  readonly onSelectChild: (childRef: ScopedThreadRef, childShell: EnvironmentThreadShell) => void;
-+  readonly onSetSettled: (ref: ScopedThreadRef, settled: boolean) => void;
-+  readonly onDeleteSideChat: (ref: ScopedThreadRef) => void;
-+  readonly onNewThreadInGroup: (projectRef: ScopedProjectRef, group: ThreadGroup) => void;
-+  readonly emptyLabel: string;
-+}) {
-+  const gt = useGT();
-+  if (entries.length === 0) {
-+    return <div className="px-2 py-2 text-xs text-muted-foreground/80">{emptyLabel}</div>;
-+  }
-+  return (
-+    <ul className="flex flex-col gap-0.5">
-+      {entries.map((entry) => {
-+        if (entry.kind === "thread") {
-+          return (
-+            <ProjectSidebarThreadItem
-+              key={scopedThreadKey(scopeThreadRef(entry.shell.environmentId, entry.shell.id))}
-+              shell={entry.shell}
-+              selectedMainRef={selectedMainRef}
-+              onSelectThread={onSelectThread}
-+              onSelectChild={onSelectChild}
-+              onSetSettled={onSetSettled}
-+              onDeleteSideChat={onDeleteSideChat}
-+            />
-+          );
++      <SharedTooltipTrigger
++        render={
++          <SidebarTrigger
++            variant={isSidebarVisible && stageBackdropVariant ? "media-navigation" : "ghost"}
++            className={cn(
++              "pointer-events-auto",
++              isSidebarVisible && stageBackdropVariant && "relative top-auto translate-y-0",
++            )}
++            aria-label={gt`Toggle main sidebar`}
++          />
 +        }
-+        const collapseKey = `${projectEntry.projectKey}:${entry.group.id}`;
-+        const collapsed = collapsedGroups[collapseKey] === true;
-+        return (
-+          <li key={`group:${collapseKey}`} className="my-1">
-+            <div
-+              className={cn(
-+                "am-group-card-head group/proj-group relative flex items-center gap-1 px-1.5 py-1",
-+                collapsed && "am-group-card-closed",
-+              )}
-+            >
-+              <button
-+                type="button"
-+                onClick={() =>
-+                  setCollapsedGroups((prev) => ({
-+                    ...prev,
-+                    [collapseKey]: !collapsed,
-+                  }))
-+                }
-+                className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md py-0.5 text-left text-[0.8125rem] font-medium text-sidebar-foreground/90 outline-none hover:text-foreground"
-+              >
-+                <ChevronDownIcon
-+                  className={cn(
-+                    "size-3 shrink-0 text-icon-muted transition-transform",
-+                    collapsed && "-rotate-90",
-+                  )}
-+                />
-+                <ThreadGroupIcon icon={entry.group.icon} className="size-3.5 shrink-0" />
-+                <span className="min-w-0 flex-1 truncate">{entry.group.name}</span>
-+                <span className="shrink-0 text-[0.6875rem] tabular-nums text-secondary-label group-hover/proj-group:opacity-0">
-+                  {entry.members.length}
-+                </span>
-+              </button>
-+              <SharedTooltipTrigger
-+                side="right"
-+                label={gt`New thread in group`}
-+                render={
-+                  <button
-+                    type="button"
-+                    onClick={() =>
-+                      onNewThreadInGroup(projectEntry.defaultProjectRef, entry.group)
-+                    }
-+                    className="pointer-events-none absolute end-1.5 flex size-5 cursor-pointer items-center justify-center rounded text-muted-foreground opacity-0 hover:bg-sidebar-row-hover hover:text-foreground group-hover/proj-group:pointer-events-auto group-hover/proj-group:opacity-100"
-+                  />
-+                }
-+              >
-+                <PlusIcon className="size-3.5" />
-+              </SharedTooltipTrigger>
-+            </div>
-+            {!collapsed ? (
-+              <ul className="flex flex-col gap-0.5">
-+                {entry.members.map((member, idx) => (
-+                  <ProjectSidebarThreadItem
-+                    key={scopedThreadKey(scopeThreadRef(member.environmentId, member.id))}
-+                    shell={member}
-+                    selectedMainRef={selectedMainRef}
-+                    inGroup
-+                    isLastInGroup={idx === entry.members.length - 1}
-+                    onSelectThread={onSelectThread}
-+                    onSelectChild={onSelectChild}
-+                    onSetSettled={onSetSettled}
-+                    onDeleteSideChat={onDeleteSideChat}
-+                  />
-+                ))}
-+              </ul>
-+            ) : null}
-+          </li>
-+        );
-+      })}
-+    </ul>
++        label={gt`Toggle main sidebar`}
++        side="bottom"
++      />
++    </div>
 +  );
 +}
 +
-+interface ProjectBucket {
-+  readonly entry: PopoutProjectEntry;
-+  readonly project: ReturnType<typeof useProjects>[number] | null;
-+  readonly activeThreads: ReadonlyArray<EnvironmentThreadShell>;
-+  readonly activeEntries: ReadonlyArray<SidebarEntry>;
-+  readonly runningCount: number;
++function PopoutSidebarInset({ children }: { readonly children: ReactNode }) {
++  const { open, isMobile } = useSidebar();
++  const sidebarExpanded = open && !isMobile;
++  return (
++    <SidebarInset
++      className="h-dvh min-h-0 overflow-hidden overscroll-y-none"
++      style={
++        {
++          // Keep ChatView's titlebar padding identical to the main window whether the
++          // pop-out's left sidebar is expanded or collapsed.
++          "--desktop-window-controls-inset": sidebarExpanded
++            ? "0.75rem"
++            : "var(--workspace-titlebar-content-left)",
++        } as CSSProperties
++      }
++    >
++      {children}
++    </SidebarInset>
++  );
 +}
 +
 +export function ProjectPopoutWindow({
@@ -635,92 +359,44 @@ index 00000000..2211093c
 +  const gt = useGT();
 +  const router = useRouter();
 +  const { ChatView } = popout;
++  const sidebarArea = workspaceAreaProps("sidebar", 0, gt`Threads`);
++  const [sidebarRouteReveal] = useState<SidebarRouteReveal>(() => ({
++    observedKey: null,
++    pendingKey: null,
++  }));
 +
 +  const memberSet = useMemo(() => buildMemberSet(popout.projects), [popout.projects]);
 +
 +  const [selectedTarget, setSelectedTarget] = useState<ThreadRouteTarget | null>(() =>
 +    popout.initialThreadRef ? { kind: "server", threadRef: popout.initialThreadRef } : null,
 +  );
-+  const [sidebarOpen, setSidebarOpen] = useState(true);
-+  const [managingProjects, setManagingProjects] = useState(false);
-+  const [projectFilter, setProjectFilter] = useState("");
-+  const [settledExpanded, setSettledExpanded] = useState(false);
-+  const [collapsedProjects, setCollapsedProjects] = useState<Readonly<Record<string, boolean>>>({});
-+  const [collapsedGroups, setCollapsedGroups] = useState<Readonly<Record<string, boolean>>>({});
-+
 +  const [popoutRouter] = useState(() =>
 +    createProjectPopoutRouter(router, popout.key, (nextTarget) => setSelectedTarget(nextTarget)),
 +  );
 +  const handleNewThread = useMemo(() => createNewThreadHandler(popoutRouter), [popoutRouter]);
 +
-+  const allProjects = useProjects();
 +  const allShells = useThreadShells();
 +  const hiddenKeys = useAtomValue(environmentThreadShells.hiddenThreadKeysAtom);
 +
-+  const { buckets, allActiveThreads, settledThreads, totalRunningCount } = useMemo(() => {
-+    const projectByRef = new Map(
-+      allProjects.map((project) => [`${project.environmentId}:${project.id}`, project] as const),
-+    );
-+    const activeByProjectKey = new Map<string, EnvironmentThreadShell[]>();
-+    const runningByProjectKey = new Map<string, number>();
-+    const projectKeyByMember = new Map<string, string>();
-+    for (const entry of popout.projects) {
-+      activeByProjectKey.set(entry.projectKey, []);
-+      runningByProjectKey.set(entry.projectKey, 0);
-+      for (const ref of entry.memberProjectRefs) {
-+        projectKeyByMember.set(`${ref.environmentId}:${ref.projectId}`, entry.projectKey);
-+      }
-+    }
-+
++  const fallbackThread = useMemo(() => {
++    const active: EnvironmentThreadShell[] = [];
 +    const settled: EnvironmentThreadShell[] = [];
-+    let totalRunning = 0;
-+
 +    for (const shell of allShells) {
-+      const ownerProjectKey = projectKeyByMember.get(`${shell.environmentId}:${shell.projectId}`);
-+      if (ownerProjectKey === undefined) continue;
++      if (!matchesMemberProjects(memberSet, shell.environmentId, shell.projectId)) continue;
 +      if (shell.deletedAt != null || shell.archivedAt != null) continue;
-+      const status = resolveThreadListRowStatus(shell);
-+      if (status === "preparing" || status === "working") {
-+        totalRunning += 1;
-+        runningByProjectKey.set(ownerProjectKey, (runningByProjectKey.get(ownerProjectKey) ?? 0) + 1);
-+      }
 +      if (shell.lineage.sideChat === true || shell.lineage.relationshipToParent === "subagent") {
 +        continue;
 +      }
 +      if (hiddenKeys.has(threadKey({ environmentId: shell.environmentId, threadId: shell.id }))) {
 +        continue;
 +      }
-+      if (shell.settledOverride === "settled") {
-+        settled.push(shell);
-+      } else {
-+        activeByProjectKey.get(ownerProjectKey)?.push(shell);
-+      }
++      if (shell.settledOverride === "settled") settled.push(shell);
++      else active.push(shell);
 +    }
-+
-+    const nextBuckets: ProjectBucket[] = popout.projects.map((entry) => {
-+      const active = (activeByProjectKey.get(entry.projectKey) ?? []).toSorted(compareProjectThreads);
-+      return {
-+        entry,
-+        project:
-+          projectByRef.get(
-+            `${entry.defaultProjectRef.environmentId}:${entry.defaultProjectRef.projectId}`,
-+          ) ?? null,
-+        activeThreads: active,
-+        activeEntries: buildProjectSidebarEntries(active),
-+        runningCount: runningByProjectKey.get(entry.projectKey) ?? 0,
-+      };
-+    });
-+
-+    const combinedActive = nextBuckets.flatMap((bucket) => bucket.activeThreads);
++    active.sort(compareProjectThreads);
 +    settled.sort(compareProjectThreads);
-+
-+    return {
-+      buckets: nextBuckets,
-+      allActiveThreads: combinedActive,
-+      settledThreads: settled,
-+      totalRunningCount: totalRunning,
-+    };
-+  }, [allProjects, allShells, hiddenKeys, popout.projects]);
++    return active[0] ?? settled[0] ?? null;
++  }, [allShells, hiddenKeys, memberSet]);
 +
 +  const draftId = selectedTarget?.kind === "draft" ? selectedTarget.draftId : null;
 +  const draftSession = useComposerDraftStore((store) =>
@@ -752,14 +428,13 @@ index 00000000..2211093c
 +    }
 +  }, [draftId, draftSession, draftRedirect]);
 +
-+  // Auto-select a thread when nothing is selected or when the selected thread's project was removed.
++  // Auto-select a thread when empty or when the selected thread's project was removed.
 +  useEffect(() => {
-+    const firstFallback = allActiveThreads[0] ?? settledThreads[0] ?? null;
 +    if (selectedTarget === null) {
-+      if (firstFallback) {
++      if (fallbackThread) {
 +        setSelectedTarget({
 +          kind: "server",
-+          threadRef: scopeThreadRef(firstFallback.environmentId, firstFallback.id),
++          threadRef: scopeThreadRef(fallbackThread.environmentId, fallbackThread.id),
 +        });
 +      }
 +      return;
@@ -779,23 +454,19 @@ index 00000000..2211093c
 +        pendingDraft !== null &&
 +        matchesMemberProjects(memberSet, pendingDraft.environmentId, pendingDraft.projectId);
 +      if (!stillInWorkspace && !draftInWorkspace) {
-+        if (firstFallback) {
++        if (fallbackThread) {
 +          setSelectedTarget({
 +            kind: "server",
-+            threadRef: scopeThreadRef(firstFallback.environmentId, firstFallback.id),
++            threadRef: scopeThreadRef(fallbackThread.environmentId, fallbackThread.id),
 +          });
 +        } else {
 +          setSelectedTarget(null);
 +        }
 +      }
 +    }
-+  }, [selectedTarget, selectedServerShell, memberSet, allActiveThreads, settledThreads]);
++  }, [selectedTarget, selectedServerShell, memberSet, fallbackThread]);
 +
 +  useEffect(() => startPopoutWindow(popout.window), [popout.window, startPopoutWindow]);
-+
-+  const panelAnimations = usePanelAnimationSettings();
-+  const broadcasting = useBroadcastMode(popout.window);
-+  const composerRef = useRef<ChatComposerHandle | null>(null);
 +
 +  const activeMainRef: ScopedThreadRef | null =
 +    selectedTarget?.kind === "server" ? selectedTarget.threadRef : (draftRedirect ?? null);
@@ -804,267 +475,47 @@ index 00000000..2211093c
 +    setProjectPopoutActiveThread(popout.key, activeMainRef);
 +  }, [popout.key, activeMainRef]);
 +
-+  // Pick the project of the currently active thread when clicking the top "+ New thread" button.
-+  const activeProjectRefForNewThread: ScopedProjectRef | null = (() => {
-+    if (selectedServerShell) {
-+      const match = popout.projects.find((entry) =>
-+        entry.memberProjectRefs.some(
-+          (ref) =>
-+            ref.environmentId === selectedServerShell.environmentId &&
-+            ref.projectId === selectedServerShell.projectId,
-+        ),
-+      );
-+      if (match) return match.defaultProjectRef;
++  const panelAnimations = usePanelAnimationSettings();
++  const broadcasting = useBroadcastMode(popout.window);
++  const composerRef = useRef<ChatComposerHandle | null>(null);
++
++  const [sidebarWidth, setSidebarWidth] = useState(readInitialThreadSidebarWidth);
++  const viewportWidth = usePopoutViewportWidth(popout.window);
++  const [brandWidth, setBrandWidth] = useState(0);
++  const interfaceFontSize = useClientSettings((settings) => settings.fontSizeInterface);
++  const sidebarMinimumWidth = resolveThreadSidebarMinimumWidth(brandWidth, interfaceFontSize);
++  const sidebarMaximumWidth = resolveThreadSidebarMaximumWidth(viewportWidth, sidebarMinimumWidth);
++  const resetSidebarWidth = () => {
++    try {
++      removeLocalStorageItem(THREAD_SIDEBAR_WIDTH_STORAGE_KEY);
++    } catch {
++      // ignore
 +    }
-+    return popout.projects[0]?.defaultProjectRef ?? null;
-+  })();
++    setSidebarWidth(resolveInitialThreadSidebarWidth(null));
++  };
++
++  const isMacosDesktop = isElectron && isMacPlatform(navigator.platform);
++  const isWindowFullscreen = usePopoutWindowFullscreen(popout.window);
++  const windowControlsInsetStyle = (
++    isMacosDesktop && !isWindowFullscreen
++      ? { "--workspace-controls-left": MACOS_TRAFFIC_LIGHTS_LEFT_INSET }
++      : {}
++  ) as CSSProperties;
++  const sidebarProviderStyle = {
++    "--sidebar-width": `${clampThreadSidebarWidth(sidebarWidth, sidebarMinimumWidth, sidebarMaximumWidth)}px`,
++    "--panel-animation-duration": `${panelAnimations.durationMs}ms`,
++    ...windowControlsInsetStyle,
++  } as CSSProperties;
 +
 +  const isZh = gt`Copy path` === "复制路径";
 +  const workspaceLabel = formatProjectPopoutLabel(popout);
-+
 +  const windowTitle = broadcasting
 +    ? APP_DISPLAY_NAME
 +    : selectedServerShell
 +      ? `${workspaceLabel} — ${selectedServerShell.title}`
 +      : workspaceLabel;
 +
-+  return createPortal(
-+    <div
-+      className="flex h-dvh min-h-0 flex-row overflow-hidden bg-background text-foreground"
-+      data-panel-animations={panelAnimations.active ? "true" : "false"}
-+      style={{ "--panel-animation-duration": `${panelAnimations.durationMs}ms` } as CSSProperties}
-+    >
-+      <title>{windowTitle}</title>
-+      <RouterContextProvider router={popoutRouter}>
-+        <OwnerWindowContext value={popout.window}>
-+          <PortalContainerContext value={popout.popups}>
-+            <ConfirmDialogHost />
-+            <SharedTooltipProvider>
-+              <ComposerHandleContext value={composerRef}>
-+                <ProjectPopoutInner
-+                  popout={popout}
-+                  ChatView={ChatView}
-+                  buckets={buckets}
-+                  settledThreads={settledThreads}
-+                  totalRunningCount={totalRunningCount}
-+                  sidebarOpen={sidebarOpen}
-+                  setSidebarOpen={setSidebarOpen}
-+                  managingProjects={managingProjects}
-+                  setManagingProjects={setManagingProjects}
-+                  projectFilter={projectFilter}
-+                  setProjectFilter={setProjectFilter}
-+                  settledExpanded={settledExpanded}
-+                  setSettledExpanded={setSettledExpanded}
-+                  collapsedProjects={collapsedProjects}
-+                  setCollapsedProjects={setCollapsedProjects}
-+                  collapsedGroups={collapsedGroups}
-+                  setCollapsedGroups={setCollapsedGroups}
-+                  selectedTarget={selectedTarget}
-+                  setSelectedTarget={setSelectedTarget}
-+                  activeMainRef={activeMainRef}
-+                  draftSession={draftSession}
-+                  draftRedirect={draftRedirect}
-+                  handoffKey={nextHandoffKey?.key}
-+                  onNewThread={(projectRef) => {
-+                    const targetRef = projectRef ?? activeProjectRefForNewThread;
-+                    if (targetRef) void handleNewThread(targetRef);
-+                  }}
-+                  onNewThreadInGroup={(projectRef, group) =>
-+                    void handleNewThread(projectRef, { group })
-+                  }
-+                  isZh={isZh}
-+                  workspaceLabel={workspaceLabel}
-+                />
-+              </ComposerHandleContext>
-+            </SharedTooltipProvider>
-+          </PortalContainerContext>
-+        </OwnerWindowContext>
-+      </RouterContextProvider>
-+      <QuitHoldOverlay />
-+    </div>,
-+    popout.chat,
-+  );
-+}
-+
-+function ProjectPopoutPicker({
-+  popout,
-+  filter,
-+  setFilter,
-+  onClose,
-+  isZh,
-+}: {
-+  readonly popout: ProjectPopout;
-+  readonly filter: string;
-+  readonly setFilter: (value: string) => void;
-+  readonly onClose: () => void;
-+  readonly isZh: boolean;
-+}) {
-+  const sidebarGroups = useSidebarProjectGroups();
-+  const includedKeys = useMemo(
-+    () => new Set(popout.projects.map((p) => p.projectKey)),
-+    [popout.projects],
-+  );
-+  const availableGroups = useMemo(() => {
-+    const query = filter.trim().toLowerCase();
-+    return sidebarGroups.filter((group) => {
-+      if (group.archived && !includedKeys.has(group.projectKey)) return false;
-+      if (!query) return true;
-+      return group.displayName.toLowerCase().includes(query);
-+    });
-+  }, [sidebarGroups, includedKeys, filter]);
-+
-+  return (
-+    <div className="flex shrink-0 flex-col border-b border-sidebar-border bg-sidebar/95 px-2 py-2">
-+      <div className="mb-1.5 flex items-center justify-between px-1">
-+        <span className="text-[0.75rem] font-medium text-sidebar-foreground">
-+          {isZh ? "选择此窗口包含的项目" : "Projects in this window"}
-+        </span>
-+        <button
-+          type="button"
-+          onClick={onClose}
-+          aria-label={isZh ? "完成" : "Done"}
-+          className="cursor-pointer rounded px-1.5 py-0.5 text-[0.71875rem] text-muted-foreground hover:bg-sidebar-row-hover hover:text-foreground"
-+        >
-+          {isZh ? "完成" : "Done"}
-+        </button>
-+      </div>
-+      {sidebarGroups.length > 6 ? (
-+        <input
-+          type="text"
-+          value={filter}
-+          onChange={(event) => setFilter(event.target.value)}
-+          placeholder={isZh ? "筛选项目…" : "Filter projects…"}
-+          className="mb-1.5 h-7 w-full rounded-md border border-sidebar-border bg-background/70 px-2 text-xs text-foreground outline-none placeholder:text-muted-foreground focus:border-ring"
-+        />
-+      ) : null}
-+      <ul className="flex max-h-52 flex-col gap-0.5 overflow-y-auto">
-+        {availableGroups.map((group) => {
-+          const checked = includedKeys.has(group.projectKey);
-+          const isOnlyRemaining = checked && popout.projects.length === 1;
-+          return (
-+            <li key={group.projectKey}>
-+              <button
-+                type="button"
-+                disabled={isOnlyRemaining}
-+                onClick={() => toggleProjectInPopout(popout.key, snapshotToPopoutEntry(group))}
-+                className={cn(
-+                  "flex h-7 w-full items-center gap-2 rounded-md px-1.5 text-left text-[0.8125rem] outline-none",
-+                  isOnlyRemaining
-+                    ? "cursor-not-allowed opacity-70"
-+                    : "cursor-pointer hover:bg-sidebar-row-hover",
-+                  checked ? "text-sidebar-foreground font-medium" : "text-muted-foreground",
-+                )}
-+              >
-+                <span
-+                  className={cn(
-+                    "flex size-3.5 shrink-0 items-center justify-center rounded-[4px] border",
-+                    checked
-+                      ? "border-primary bg-primary text-primary-foreground"
-+                      : "border-sidebar-border bg-transparent",
-+                  )}
-+                >
-+                  {checked ? <CheckIcon className="size-2.5 stroke-[3]" /> : null}
-+                </span>
-+                <ProjectFavicon project={group} className="size-3.5 shrink-0" />
-+                <span className="min-w-0 flex-1 truncate">{group.displayName}</span>
-+              </button>
-+            </li>
-+          );
-+        })}
-+      </ul>
-+    </div>
-+  );
-+}
-+
-+function ProjectPopoutInner({
-+  popout,
-+  ChatView,
-+  buckets,
-+  settledThreads,
-+  totalRunningCount,
-+  sidebarOpen,
-+  setSidebarOpen,
-+  managingProjects,
-+  setManagingProjects,
-+  projectFilter,
-+  setProjectFilter,
-+  settledExpanded,
-+  setSettledExpanded,
-+  collapsedProjects,
-+  setCollapsedProjects,
-+  collapsedGroups,
-+  setCollapsedGroups,
-+  selectedTarget,
-+  setSelectedTarget,
-+  activeMainRef,
-+  draftSession,
-+  draftRedirect,
-+  handoffKey,
-+  onNewThread,
-+  onNewThreadInGroup,
-+  isZh,
-+  workspaceLabel,
-+}: {
-+  readonly popout: ProjectPopout;
-+  readonly ChatView: ProjectPopout["ChatView"];
-+  readonly buckets: ReadonlyArray<ProjectBucket>;
-+  readonly settledThreads: ReadonlyArray<EnvironmentThreadShell>;
-+  readonly totalRunningCount: number;
-+  readonly sidebarOpen: boolean;
-+  readonly setSidebarOpen: (open: boolean) => void;
-+  readonly managingProjects: boolean;
-+  readonly setManagingProjects: (open: boolean) => void;
-+  readonly projectFilter: string;
-+  readonly setProjectFilter: (value: string) => void;
-+  readonly settledExpanded: boolean;
-+  readonly setSettledExpanded: (open: boolean) => void;
-+  readonly collapsedProjects: Readonly<Record<string, boolean>>;
-+  readonly setCollapsedProjects: (
-+    updater: (prev: Readonly<Record<string, boolean>>) => Readonly<Record<string, boolean>>,
-+  ) => void;
-+  readonly collapsedGroups: Readonly<Record<string, boolean>>;
-+  readonly setCollapsedGroups: (
-+    updater: (prev: Readonly<Record<string, boolean>>) => Readonly<Record<string, boolean>>,
-+  ) => void;
-+  readonly selectedTarget: ThreadRouteTarget | null;
-+  readonly setSelectedTarget: (target: ThreadRouteTarget | null) => void;
-+  readonly activeMainRef: ScopedThreadRef | null;
-+  readonly draftSession: ReturnType<
-+    ReturnType<typeof useComposerDraftStore.getState>["getDraftSession"]
-+  >;
-+  readonly draftRedirect: ScopedThreadRef | null;
-+  readonly handoffKey: string | undefined;
-+  readonly onNewThread: (projectRef?: ScopedProjectRef) => void;
-+  readonly onNewThreadInGroup: (projectRef: ScopedProjectRef, group: ThreadGroup) => void;
-+  readonly isZh: boolean;
-+  readonly workspaceLabel: string;
-+}) {
-+  const gt = useGT();
-+  const { settleThread, unsettleThread, confirmAndDeleteThread } = useThreadActions();
-+
-+  const handleSetSettled = (ref: ScopedThreadRef, settled: boolean) => {
-+    if (settled) void settleThread(ref);
-+    else void unsettleThread(ref);
-+  };
-+
-+  const handleDeleteSideChat = (ref: ScopedThreadRef) => {
-+    void confirmAndDeleteThread(ref);
-+  };
-+
-+  const handleSelectThread = (ref: ScopedThreadRef) => {
-+    setSelectedTarget({ kind: "server", threadRef: ref });
-+  };
-+
-+  const handleSelectChild = (childRef: ScopedThreadRef, childShell: EnvironmentThreadShell) => {
-+    const hostRef = resolveThreadOpenRoute(childRef, childShell.source, false);
-+    setSelectedTarget({ kind: "server", threadRef: hostRef });
-+  };
-+
-+  const mainPaneStyle = {
-+    "--desktop-window-controls-inset": sidebarOpen ? "0px" : "116px",
-+  } as CSSProperties;
-+
-+  let chatPane: React.ReactNode;
++  let chatPane: ReactNode;
 +  if (selectedTarget?.kind === "draft" && draftSession) {
 +    chatPane = (
 +      <ChatView
@@ -1087,13 +538,14 @@ index 00000000..2211093c
 +  } else if (selectedTarget?.kind === "server") {
 +    chatPane = (
 +      <ChatView
-+        key={handoffKey}
++        key={nextHandoffKey?.key}
 +        environmentId={selectedTarget.threadRef.environmentId}
 +        threadId={selectedTarget.threadRef.threadId}
 +        routeKind="server"
 +      />
 +    );
 +  } else {
++    const firstProjectRef = popout.projects[0]?.defaultProjectRef;
 +    chatPane = (
 +      <Empty className="flex-1">
 +        <EmptyHeader>
@@ -1101,306 +553,81 @@ index 00000000..2211093c
 +            {isZh ? `${workspaceLabel} 暂无会话` : `No threads in ${workspaceLabel}`}
 +          </EmptyTitle>
 +        </EmptyHeader>
-+        <EmptyContent className="flex-row justify-center">
-+          <Button size="sm" onClick={() => onNewThread()}>
-+            <PlusIcon className="size-3.5" />
-+            {gt`New thread`}
-+          </Button>
-+        </EmptyContent>
++        {firstProjectRef ? (
++          <EmptyContent className="flex-row justify-center">
++            <Button size="sm" onClick={() => void handleNewThread(firstProjectRef)}>
++              <PlusIcon className="size-3.5" />
++              {gt`New thread`}
++            </Button>
++          </EmptyContent>
++        ) : null}
 +      </Empty>
 +    );
 +  }
 +
-+  const singleBucket = buckets.length === 1 ? buckets[0] : null;
-+  const emptyThreadsLabel = isZh ? "暂无进行中的会话" : "No active threads";
-+
-+  return (
-+    <>
-+      {sidebarOpen ? (
-+        <aside className="flex h-full w-64 shrink-0 flex-col border-e border-sidebar-border bg-sidebar text-sidebar-foreground select-none">
-+          {/* Top drag bar leaving room for macOS traffic lights */}
-+          <div className="drag-region flex h-10 shrink-0 items-center justify-between gap-1 border-b border-sidebar-border/60 pe-2 ps-2 [[data-popout-window-buttons]_&]:ps-[82px]">
-+            <SharedTooltipTrigger
-+              side="bottom"
-+              label={isZh ? "收起项目侧边栏" : "Collapse sidebar"}
-+              render={
-+                <button
-+                  type="button"
-+                  onClick={() => setSidebarOpen(false)}
-+                  className="no-drag flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-sidebar-row-hover hover:text-foreground"
-+                />
-+              }
-+            >
-+              <PanelLeftCloseIcon className="size-4" />
-+            </SharedTooltipTrigger>
-+
-+            <div className="no-drag flex items-center gap-0.5">
-+              <SharedTooltipTrigger
-+                side="bottom"
-+                label={isZh ? "添加或管理项目" : "Add or manage projects"}
-+                render={
-+                  <button
-+                    type="button"
-+                    onClick={() => setManagingProjects(!managingProjects)}
-+                    aria-pressed={managingProjects}
-+                    className={cn(
-+                      "flex h-7 cursor-pointer items-center gap-1 rounded-md px-1.5 text-xs outline-none",
-+                      managingProjects
-+                        ? "bg-sidebar-row-active text-sidebar-foreground font-medium"
-+                        : "text-muted-foreground hover:bg-sidebar-row-hover hover:text-foreground",
-+                    )}
-+                  />
-+                }
-+              >
-+                <FolderPlusIcon className="size-3.5" />
-+                {buckets.length > 1 ? (
-+                  <span className="tabular-nums text-[0.6875rem]">{buckets.length}</span>
-+                ) : null}
-+              </SharedTooltipTrigger>
-+
-+              <SharedTooltipTrigger
-+                side="bottom"
-+                label={gt`New thread`}
-+                render={
-+                  <button
-+                    type="button"
-+                    onClick={() => onNewThread()}
-+                    className="flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-sidebar-row-hover hover:text-foreground"
-+                  />
-+                }
-+              >
-+                <SquarePenIcon className="size-4" />
-+              </SharedTooltipTrigger>
-+            </div>
-+          </div>
-+
-+          {managingProjects ? (
-+            <ProjectPopoutPicker
-+              popout={popout}
-+              filter={projectFilter}
-+              setFilter={setProjectFilter}
-+              onClose={() => setManagingProjects(false)}
-+              isZh={isZh}
-+            />
-+          ) : null}
-+
-+          {/* Header: single project shows project title; multi-project shows workspace summary */}
-+          {singleBucket ? (
-+            <div className="flex shrink-0 items-center gap-2 border-b border-sidebar-border/50 px-3 py-2">
-+              {singleBucket.project ? (
-+                <ProjectFavicon project={singleBucket.project} className="size-4 shrink-0" />
-+              ) : null}
-+              <span className="min-w-0 flex-1 truncate text-[0.875rem] font-semibold text-sidebar-foreground">
-+                {singleBucket.entry.displayName}
-+              </span>
-+              {singleBucket.runningCount > 0 ? (
-+                <span className="am-project-running inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[0.6875rem] font-medium tabular-nums">
-+                  <span className="am-pulse-dot size-1.5 rounded-full bg-current" />
-+                  {singleBucket.runningCount}
-+                </span>
-+              ) : singleBucket.activeThreads.length > 0 ? (
-+                <span className="shrink-0 text-xs tabular-nums text-secondary-label">
-+                  {singleBucket.activeThreads.length}
-+                </span>
-+              ) : null}
-+            </div>
-+          ) : (
-+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-sidebar-border/50 px-3 py-1.5">
-+              <span className="text-[0.75rem] font-medium text-secondary-label">
-+                {isZh ? `${buckets.length} 个项目` : `${buckets.length} projects`}
-+              </span>
-+              {totalRunningCount > 0 ? (
-+                <span className="am-project-running inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[0.6875rem] font-medium tabular-nums">
-+                  <span className="am-pulse-dot size-1.5 rounded-full bg-current" />
-+                  {totalRunningCount}
-+                </span>
-+              ) : null}
-+            </div>
-+          )}
-+
-+          {/* Thread list: single-project flat list vs multi-project collapsible sections */}
-+          <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
-+            {singleBucket ? (
-+              <ProjectEntriesList
-+                projectEntry={singleBucket.entry}
-+                entries={singleBucket.activeEntries}
-+                selectedMainRef={activeMainRef}
-+                collapsedGroups={collapsedGroups}
-+                setCollapsedGroups={setCollapsedGroups}
-+                onSelectThread={handleSelectThread}
-+                onSelectChild={handleSelectChild}
-+                onSetSettled={handleSetSettled}
-+                onDeleteSideChat={handleDeleteSideChat}
-+                onNewThreadInGroup={onNewThreadInGroup}
-+                emptyLabel={emptyThreadsLabel}
-+              />
-+            ) : (
-+              <ul className="flex flex-col gap-2">
-+                {buckets.map((bucket, bucketIndex) => {
-+                  const collapsed = collapsedProjects[bucket.entry.projectKey] === true;
-+                  return (
-+                    <li
-+                      key={bucket.entry.projectKey}
-+                      className={cn(
-+                        bucketIndex > 0 && "border-t border-sidebar-border/55 pt-2",
-+                      )}
++  return createPortal(
++    <div
++      className="flex h-dvh min-h-0 flex-col bg-background text-foreground"
++      data-panel-animations={panelAnimations.active ? "true" : "false"}
++      style={{ "--panel-animation-duration": `${panelAnimations.durationMs}ms` } as CSSProperties}
++    >
++      <title>{windowTitle}</title>
++      <RouterContextProvider router={popoutRouter}>
++        <OwnerWindowContext value={popout.window}>
++          <PortalContainerContext value={popout.popups}>
++            <ThreadRouteTargetOverrideProvider value={selectedTarget}>
++              <ConfirmDialogHost />
++              <SharedTooltipProvider>
++                <ComposerHandleContext value={composerRef}>
++                  <SidebarProvider
++                    className="h-dvh! min-h-0!"
++                    defaultOpen
++                    data-panel-animations={panelAnimations.active ? "true" : "false"}
++                    data-window-fullscreen={isWindowFullscreen ? "" : undefined}
++                    style={sidebarProviderStyle}
++                  >
++                    <SidebarBrandWidthProbe
++                      isElectron={isElectron}
++                      onWidthChange={setBrandWidth}
++                    />
++                    <Sidebar
++                      side="left"
++                      collapsible="offcanvas"
++                      data-app-sidebar=""
++                      {...sidebarArea}
++                      role="navigation"
++                      aria-label={gt`Threads`}
++                      resizable={{
++                        collapseOnResize: true,
++                        maxWidth: sidebarMaximumWidth,
++                        minWidth: sidebarMinimumWidth,
++                        shouldAcceptWidth: ({ currentWidth, nextWidth, wrapper }) =>
++                          nextWidth <= currentWidth ||
++                          wrapper.clientWidth - nextWidth >= THREAD_MAIN_CONTENT_MIN_WIDTH,
++                        storageKey: THREAD_SIDEBAR_WIDTH_STORAGE_KEY,
++                        onResize: setSidebarWidth,
++                      }}
++                      style={windowControlsInsetStyle}
 +                    >
-+                      <div className="group/proj-section relative mb-1 flex items-center gap-1 rounded-md px-1 py-1 hover:bg-sidebar-row-hover/70">
-+                        <button
-+                          type="button"
-+                          onClick={() =>
-+                            setCollapsedProjects((prev) => ({
-+                              ...prev,
-+                              [bucket.entry.projectKey]: !collapsed,
-+                            }))
-+                          }
-+                          className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left outline-none"
-+                        >
-+                          <ChevronDownIcon
-+                            className={cn(
-+                              "size-3 shrink-0 text-icon-muted transition-transform",
-+                              collapsed && "-rotate-90",
-+                            )}
-+                          />
-+                          {bucket.project ? (
-+                            <ProjectFavicon project={bucket.project} className="size-4 shrink-0" />
-+                          ) : null}
-+                          <span className="min-w-0 flex-1 truncate text-[0.875rem] font-semibold text-sidebar-foreground">
-+                            {bucket.entry.displayName}
-+                          </span>
-+                          <span className="flex shrink-0 items-center gap-1 group-hover/proj-section:opacity-0">
-+                            {bucket.runningCount > 0 ? (
-+                              <span className="am-project-running inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[0.6875rem] font-medium tabular-nums">
-+                                <span className="am-pulse-dot size-1.5 rounded-full bg-current" />
-+                                {bucket.runningCount}
-+                              </span>
-+                            ) : bucket.activeThreads.length > 0 ? (
-+                              <span className="text-xs tabular-nums text-secondary-label">
-+                                {bucket.activeThreads.length}
-+                              </span>
-+                            ) : null}
-+                          </span>
-+                        </button>
-+                        <div className="pointer-events-none absolute end-1 flex items-center gap-0.5 opacity-0 group-hover/proj-section:pointer-events-auto group-hover/proj-section:opacity-100">
-+                          <SharedTooltipTrigger
-+                            side="top"
-+                            label={gt`New thread`}
-+                            render={
-+                              <button
-+                                type="button"
-+                                onClick={(event) => {
-+                                  event.stopPropagation();
-+                                  onNewThread(bucket.entry.defaultProjectRef);
-+                                }}
-+                                className="flex size-5 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-sidebar-row-hover hover:text-foreground"
-+                              />
-+                            }
-+                          >
-+                            <PlusIcon className="size-3.5" />
-+                          </SharedTooltipTrigger>
-+                          <SharedTooltipTrigger
-+                            side="top"
-+                            label={isZh ? "从此窗口移出项目" : "Remove project from window"}
-+                            render={
-+                              <button
-+                                type="button"
-+                                onClick={(event) => {
-+                                  event.stopPropagation();
-+                                  removeProjectFromPopout(popout.key, bucket.entry.projectKey);
-+                                }}
-+                                className="flex size-5 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-sidebar-row-hover hover:text-foreground"
-+                              />
-+                            }
-+                          >
-+                            <XIcon className="size-3" />
-+                          </SharedTooltipTrigger>
-+                        </div>
-+                      </div>
-+                      {!collapsed ? (
-+                        <ProjectEntriesList
-+                          projectEntry={bucket.entry}
-+                          entries={bucket.activeEntries}
-+                          selectedMainRef={activeMainRef}
-+                          collapsedGroups={collapsedGroups}
-+                          setCollapsedGroups={setCollapsedGroups}
-+                          onSelectThread={handleSelectThread}
-+                          onSelectChild={handleSelectChild}
-+                          onSetSettled={handleSetSettled}
-+                          onDeleteSideChat={handleDeleteSideChat}
-+                          onNewThreadInGroup={onNewThreadInGroup}
-+                          emptyLabel={emptyThreadsLabel}
-+                        />
-+                      ) : null}
-+                    </li>
-+                  );
-+                })}
-+              </ul>
-+            )}
-+
-+            {settledThreads.length > 0 ? (
-+              <div className="mt-3 border-t border-sidebar-border/50 pt-2">
-+                <button
-+                  type="button"
-+                  onClick={() => setSettledExpanded(!settledExpanded)}
-+                  className="flex h-6 w-full cursor-pointer items-center gap-1.5 rounded-md px-2 text-left text-xs text-secondary-label hover:bg-sidebar-row-hover hover:text-foreground"
-+                >
-+                  <ChevronDownIcon
-+                    className={cn(
-+                      "size-3 shrink-0 transition-transform",
-+                      !settledExpanded && "-rotate-90",
-+                    )}
-+                  />
-+                  <span>{gt`${{ count: settledThreads.length }} settled`}</span>
-+                </button>
-+                {settledExpanded ? (
-+                  <ul className="mt-1 flex flex-col gap-0.5 opacity-80">
-+                    {settledThreads.map((shell) => (
-+                      <ProjectSidebarThreadItem
-+                        key={scopedThreadKey(scopeThreadRef(shell.environmentId, shell.id))}
-+                        shell={shell}
-+                        selectedMainRef={activeMainRef}
-+                        onSelectThread={handleSelectThread}
-+                        onSelectChild={handleSelectChild}
-+                        onSetSettled={handleSetSettled}
-+                        onDeleteSideChat={handleDeleteSideChat}
-+                      />
-+                    ))}
-+                  </ul>
-+                ) : null}
-+              </div>
-+            ) : null}
-+          </div>
-+        </aside>
-+      ) : null}
-+
-+      <div
-+        className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-background"
-+        style={mainPaneStyle}
-+      >
-+        {!sidebarOpen ? (
-+          <div className="no-drag absolute top-1.5 left-2 z-30 flex items-center [[data-popout-window-buttons]_&]:left-[82px]">
-+            <SharedTooltipTrigger
-+              side="bottom"
-+              label={isZh ? "展开项目侧边栏" : "Expand sidebar"}
-+              render={
-+                <button
-+                  type="button"
-+                  onClick={() => setSidebarOpen(true)}
-+                  className="flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
-+                />
-+              }
-+            >
-+              <PanelLeftOpenIcon className="size-4" />
-+            </SharedTooltipTrigger>
-+          </div>
-+        ) : null}
-+        {chatPane}
-+      </div>
-+    </>
++                      <ThreadSidebar routeReveal={sidebarRouteReveal} popoutWorkspace={popout} />
++                      <SidebarRail onDoubleClick={resetSidebarWidth} />
++                    </Sidebar>
++                    <PopoutSidebarInset>{chatPane}</PopoutSidebarInset>
++                    <PopoutSidebarControl />
++                  </SidebarProvider>
++                </ComposerHandleContext>
++              </SharedTooltipProvider>
++            </ThreadRouteTargetOverrideProvider>
++          </PortalContainerContext>
++        </OwnerWindowContext>
++      </RouterContextProvider>
++      <QuitHoldOverlay />
++    </div>,
++    popout.chat,
 +  );
 +}
 diff --git a/apps/web/src/components/Sidebar.tsx b/apps/web/src/components/Sidebar.tsx
-index cbe663b0..32bc2af9 100644
+index cbe663b0..3a76ff86 100644
 --- a/apps/web/src/components/Sidebar.tsx
 +++ b/apps/web/src/components/Sidebar.tsx
 @@ -160,6 +160,7 @@ import {
@@ -1419,7 +646,7 @@ index cbe663b0..32bc2af9 100644
    readEnvironmentThreadGroupsEnabled,
  } from "../state/entities";
  import { usePagePanelRef } from "../state/pagePanel";
-@@ -206,8 +208,18 @@ import {
+@@ -206,8 +208,21 @@ import {
    isThreadTriageAction,
    threadActionRequiresOperate,
  } from "./threadActionMenu.logic";
@@ -1433,14 +660,17 @@ index cbe663b0..32bc2af9 100644
 +  listProjectPopouts,
 +  removeProjectFromPopout,
 +  revealProjectPopoutByKey,
++  setProjectPopoutProjects,
 +  threadPopoutsSupported,
 +  type PopoutProjectEntry,
++  type ProjectPopout,
 +} from "../threadPopoutStore";
++import { useOwnerWindow } from "../lib/ownerWindow";
 +import { popOutProject, popOutThread } from "../threadPopoutActions";
  import {
    applySidebarThreadDrop,
    groupSidebarThreadsByProject,
-@@ -273,7 +285,11 @@ import {
+@@ -273,7 +288,11 @@ import {
    SidebarThreadGroup,
    useSidebarOutlines,
  } from "./sidebar/SidebarThreadGroup";
@@ -1453,7 +683,7 @@ index cbe663b0..32bc2af9 100644
  import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
  import { onNavigationBlocked } from "../lib/navigationBlockers";
  import { restoreFocusOnThreadReenter } from "../lib/terminalFocus";
-@@ -420,7 +436,7 @@ const EMPTY_THREADS: readonly EnvironmentThreadShell[] = [];
+@@ -420,7 +439,7 @@ const EMPTY_THREADS: readonly EnvironmentThreadShell[] = [];
  const EMPTY_DRAFT_IDS: readonly DraftId[] = [];
  
  const REVEAL_ROW_CLASS_NAME =
@@ -1462,7 +692,25 @@ index cbe663b0..32bc2af9 100644
  const SETTLED_SHELF_EXPANDED_KEY = "t3code:sidebar:settled-expanded";
  const SNOOZED_SHELF_EXPANDED_KEY = "t3code:sidebar:snoozed-expanded";
  const WORKING_SHELF_EXPANDED_KEY = "t3code:sidebar:working-expanded";
-@@ -1064,6 +1080,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -1022,9 +1041,16 @@ function readRouteThreadKey(router: AnyRouter): string | null {
+   return ref === null ? null : scopedThreadKey(ref);
+ }
+ 
+-export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReveal }) {
++export default function Sidebar({
++  routeReveal,
++  popoutWorkspace,
++}: {
++  routeReveal: SidebarRouteReveal;
++  popoutWorkspace?: ProjectPopout | undefined;
++}) {
+   const gt = useGT();
+   const messages = useMessages();
++  const ownerWindow = useOwnerWindow();
+   const excludedIds = useUiStateStore((store) => store.sidebarExcludedEnvironmentIds);
+   const excludedEnvironmentIds = new Set(excludedIds);
+   const {
+@@ -1064,6 +1090,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
      markThreadUnread,
      archiveThread,
      deleteThread,
@@ -1470,7 +718,64 @@ index cbe663b0..32bc2af9 100644
    } = useThreadActions();
    const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
      reportFailure: false,
-@@ -1448,11 +1465,55 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -1142,8 +1169,45 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+   );
+   const environmentMachineById = useEnvironmentMachines();
+   const projectGroupsRef = useRef(projectGroups);
+-  const persistedProjectScopeKeys = useUiStateStore((store) => store.sidebarProjectScopeKeys);
+-  const setPersistedProjectScopeKeys = useUiStateStore((store) => store.setSidebarProjectScopeKeys);
++  const storedProjectScopeKeys = useUiStateStore((store) => store.sidebarProjectScopeKeys);
++  const setStoredProjectScopeKeys = useUiStateStore((store) => store.setSidebarProjectScopeKeys);
++  const persistedProjectScopeKeys = popoutWorkspace
++    ? popoutWorkspace.projects.map((project) => project.projectKey)
++    : storedProjectScopeKeys;
++  const setPersistedProjectScopeKeys = useStableCallback((keys: readonly string[]) => {
++    if (!popoutWorkspace) {
++      setStoredProjectScopeKeys(keys);
++      return;
++    }
++    const nextEntries: PopoutProjectEntry[] = [];
++    const seen = new Set<string>();
++    for (const rawKey of keys) {
++      const resolvedKey = resolveSidebarProjectScopeKey({
++        groups: projectGroupsRef.current,
++        key: rawKey,
++        settings: projectGroupingSettings,
++      });
++      if (!resolvedKey || seen.has(resolvedKey)) continue;
++      seen.add(resolvedKey);
++      const existing = popoutWorkspace.projects.find((p) => p.projectKey === resolvedKey);
++      if (existing) {
++        nextEntries.push(existing);
++        continue;
++      }
++      const group = projectGroupsRef.current.find((g) => g.projectKey === resolvedKey);
++      if (group) {
++        nextEntries.push({
++          projectKey: group.projectKey,
++          displayName: group.displayName,
++          defaultProjectRef: readNewThreadProjectRef(scopeProjectRef(group.environmentId, group.id)),
++          memberProjectRefs: group.memberProjectRefs,
++        });
++      }
++    }
++    if (nextEntries.length > 0) {
++      setProjectPopoutProjects(popoutWorkspace.key, nextEntries);
++    }
++  });
+   const allProjectSnapshotsReady = useAllEnvironmentProjectSnapshotsReady();
+   const allProjectConfigsReady = useAtomValue(environmentProjects.projectConfigsReadyAtom);
+   // Hold dropped rows until server placement is confirmed; block another pickup from replacing the hold.
+@@ -1308,7 +1372,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+         );
+   // A thread of an archived or missing project has no scope to add, so all projects show.
+   const widenedProjectScopeKeys =
+-    revealHiddenThread === null
++    popoutWorkspace !== undefined || revealHiddenThread === null
+       ? null
+       : revealProjectGroup === undefined
+         ? []
+@@ -1448,11 +1512,55 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
        const api = readLocalApi();
        if (!api) return;
        void (async () => {
@@ -1527,7 +832,7 @@ index cbe663b0..32bc2af9 100644
                ...(canPinProject(group)
                  ? [
                      group.pinned
-@@ -1466,11 +1527,59 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -1466,11 +1574,59 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
              source,
            ),
          );
@@ -1588,7 +893,7 @@ index cbe663b0..32bc2af9 100644
            case "copy-path":
              copyPathToClipboard(group.workspaceRoot, { path: group.workspaceRoot });
              return;
-@@ -1544,6 +1653,25 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -1544,6 +1700,25 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
        scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
    });
  
@@ -1614,7 +919,7 @@ index cbe663b0..32bc2af9 100644
    const setThreadGroups = useSetThreadGroups();
    const {
      outlines,
-@@ -1555,7 +1683,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -1555,7 +1730,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
    } = useSidebarOutlines({
      sections: [
        ["pinned", pinnedThreads],
@@ -1627,10 +932,88 @@ index cbe663b0..32bc2af9 100644
        ["working", workingShelfExpanded ? visibleWorkingThreads : []],
        ["snoozed", snoozedShelfExpanded ? visibleSnoozedThreads : []],
        ["settled", settledShelfExpanded ? renderedSettledThreads : []],
-@@ -3882,6 +4014,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -2033,14 +2212,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+   };
+   const attemptSettleStable = useStableCallback(attemptSettle);
+   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers this sidebar's settle handler in the module-level settleAndAdvance registry
+-  useEffect(() => registerSettleAndAdvance(attemptSettleStable), [attemptSettleStable]);
++  useEffect(() => {
++    if (popoutWorkspace) return;
++    return registerSettleAndAdvance(attemptSettleStable);
++  }, [attemptSettleStable, popoutWorkspace]);
+   // Send-and-next stops at the end of the list (new thread) instead of wrapping to the top.
+   const planNextThreadStable = useStableCallback(
+     (threadRef: ScopedThreadRef) =>
+       planForwardNavigation(scopedThreadKey(threadRef), undefined, false) ?? (() => {}),
+   );
+   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers this sidebar's list order in the module-level advanceToNextThread registry
+-  useEffect(() => registerAdvanceToNextThread(planNextThreadStable), [planNextThreadStable]);
++  useEffect(() => {
++    if (popoutWorkspace) return;
++    return registerAdvanceToNextThread(planNextThreadStable);
++  }, [planNextThreadStable, popoutWorkspace]);
+   const settleThreads = (threadKeys: readonly string[]) => {
+     const coSettlingKeys = new Set(threadKeys);
+     for (const threadKey of threadKeys) {
+@@ -3018,7 +3203,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+     },
+   );
+   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers this sidebar's snooze handler in the module-level snoozeAndAdvance registry
+-  useEffect(() => registerSnoozeAndAdvance(attemptSnooze), [attemptSnooze]);
++  useEffect(() => {
++    if (popoutWorkspace) return;
++    return registerSnoozeAndAdvance(attemptSnooze);
++  }, [attemptSnooze, popoutWorkspace]);
+ 
+   const snoozeThreads = async (
+     selectedThreads: readonly EnvironmentThreadShell[],
+@@ -3744,11 +3932,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+     };
+     const onCaptureKeyDown = (event: KeyboardEvent) => onWindowKeyDown(event, true);
+     const onBubbleKeyDown = (event: KeyboardEvent) => onWindowKeyDown(event, false);
+-    window.addEventListener("keydown", onCaptureKeyDown, true);
+-    window.addEventListener("keydown", onBubbleKeyDown);
++    ownerWindow.addEventListener("keydown", onCaptureKeyDown, true);
++    ownerWindow.addEventListener("keydown", onBubbleKeyDown);
+     return () => {
+-      window.removeEventListener("keydown", onCaptureKeyDown, true);
+-      window.removeEventListener("keydown", onBubbleKeyDown);
++      ownerWindow.removeEventListener("keydown", onCaptureKeyDown, true);
++      ownerWindow.removeEventListener("keydown", onBubbleKeyDown);
+     };
+   }, [
+     draftIdByRowKey,
+@@ -3756,6 +3944,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+     navigateToDraft,
+     navigateToThread,
+     orderedRowKeys,
++    ownerWindow,
+     routeRowKey,
+     shortcutPanelRef,
+     threadByKey,
+@@ -3815,9 +4004,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+     shortcutLabelForCommand(keybindings, "chat.new") ??
+     (canReuseCurrentProject ? shortcutLabelForCommand(keybindings, "chat.newLocal") : undefined);
+   const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
++  const popoutMemberProjectKeys = popoutWorkspace
++    ? new Set(
++        popoutWorkspace.projects.flatMap((project) =>
++          project.memberProjectRefs.map((ref) => `${ref.environmentId}:${ref.projectId}`),
++        ),
++      )
++    : undefined;
+   return (
+     <SidebarFolderDrop>
+-      <SidebarChromeHeader isElectron={isElectron} />
++      <SidebarChromeHeader isElectron={isElectron} hideHistory={popoutWorkspace !== undefined} />
+       <SidebarContent
+         ref={sidebarContentRef}
+         className={cn(
+@@ -3882,7 +4078,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                searchHighlight={searchHighlight}
                onClearSearch={clearThreadSearch}
              />
+-            {scopedProjectGroups.length > 0 && !showEmptyState ? (
 +            {!isSearchingThreads ? (
 +              <SidebarStatusStrip
 +                totalCount={
@@ -1639,12 +1022,14 @@ index cbe663b0..32bc2af9 100644
 +                  workingThreads.length +
 +                  snoozedThreads.length
 +                }
++                memberProjectKeys={popoutMemberProjectKeys}
 +              />
 +            ) : null}
-             {scopedProjectGroups.length > 0 && !showEmptyState ? (
++            {scopedProjectGroups.length > 0 && !showEmptyState && !popoutWorkspace ? (
                <div className="mt-1 flex px-2">
                  <SharedTooltipTrigger
-@@ -4126,6 +4268,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+                   label={<T>Show all projects</T>}
+@@ -4126,6 +4333,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                            }
                            thread={thread}
                            variant={rowVariant}
@@ -1652,7 +1037,7 @@ index cbe663b0..32bc2af9 100644
                            lastInGroup={
                              outline?.collapsed === true || outline?.members.at(-1) === thread
                            }
-@@ -4218,6 +4361,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -4218,6 +4426,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                            onUnpin={attemptUnpin}
                            onAcknowledgeWoke={acknowledgeWoke}
                            onFileDropThreads={handleFileDrop}
@@ -1660,7 +1045,7 @@ index cbe663b0..32bc2af9 100644
                          />
                        );
                      };
-@@ -4240,88 +4384,98 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -4240,88 +4449,98 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                          onFileDropDraft={handleFileDrop}
                        />,
                      ];
@@ -1836,7 +1221,7 @@ index cbe663b0..32bc2af9 100644
                          );
                          continue;
                        }
-@@ -4342,6 +4496,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -4342,6 +4561,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                group={folder.group}
                                collapsed={folder.collapsed}
                                hiddenThreads={folder.hiddenThreads}
@@ -1845,7 +1230,7 @@ index cbe663b0..32bc2af9 100644
                                onDragProject={manualProjectOrder ? setDraggedProjectKey : undefined}
                                draggedProject={draggedProject}
                                onDropProject={dropProject}
-@@ -4350,8 +4506,27 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -4350,8 +4571,27 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                onContextMenu={handleProjectFolderContextMenu}
                              />,
                            );
@@ -1874,7 +1259,7 @@ index cbe663b0..32bc2af9 100644
                            }
                            if (showMore || folder.canShowLess) {
                              items.push(
-@@ -4368,10 +4543,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -4368,10 +4608,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                    }
                                    className={REVEAL_ROW_CLASS_NAME}
                                  >
@@ -1891,6 +1276,15 @@ index cbe663b0..32bc2af9 100644
                                    {showMore
                                      ? gt`${plural(
                                          { count: folder.hiddenThreads.length },
+@@ -4542,7 +4784,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+           ) : null}
+         </SidebarGroup>
+       </SidebarContent>
+-      <SidebarChromeFooter isElectron={isElectron} />
++      {popoutWorkspace ? null : <SidebarChromeFooter isElectron={isElectron} />}
+     </SidebarFolderDrop>
+   );
+ }
 diff --git a/apps/web/src/components/ThreadPopoutHost.tsx b/apps/web/src/components/ThreadPopoutHost.tsx
 index 4177fd2f..3dc508a4 100644
 --- a/apps/web/src/components/ThreadPopoutHost.tsx
@@ -2017,7 +1411,7 @@ index 54a8f2a1..82daab05 100644
              variant="ghost"
              size="icon-xs"
 diff --git a/apps/web/src/components/sidebar/SidebarChrome.tsx b/apps/web/src/components/sidebar/SidebarChrome.tsx
-index ad171932..35b2e398 100644
+index ad171932..ce2a1566 100644
 --- a/apps/web/src/components/sidebar/SidebarChrome.tsx
 +++ b/apps/web/src/components/sidebar/SidebarChrome.tsx
 @@ -11,18 +11,24 @@ import { memo } from "react";
@@ -2045,11 +1439,37 @@ index ad171932..35b2e398 100644
  import { cn } from "../../lib/utils";
  import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
  import { T3Wordmark } from "../T3Wordmark";
-@@ -108,6 +114,113 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
+@@ -56,8 +62,10 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+ 
+ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
+   isElectron,
++  hideHistory = false,
+ }: {
+   isElectron: boolean;
++  hideHistory?: boolean;
+ }) {
+   const stageLabel = useEnvironmentStageLabel();
+   const environmentIdentificationMode = useEnvironmentIdentificationMode();
+@@ -89,7 +97,7 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
+       <div className="relative z-10 flex h-8 min-w-0 flex-1 flex-wrap content-start items-center gap-x-2 overflow-hidden py-0.5">
+         <div className="flex shrink-0 items-center gap-1">
+           <SidebarBrand onBackdrop={backdropVariant !== null} />
+-          {isElectron ? (
++          {isElectron && !hideHistory ? (
+             <div className="hidden items-center md:flex">
+               <HistoryNavigationButton direction="back" onBackdrop={backdropVariant !== null} />
+               <HistoryNavigationButton direction="forward" onBackdrop={backdropVariant !== null} />
+@@ -108,6 +116,125 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
    );
  });
  
-+export function SidebarStatusStrip({ totalCount }: { totalCount: number }) {
++export function SidebarStatusStrip({
++  totalCount,
++  memberProjectKeys,
++}: {
++  totalCount: number;
++  memberProjectKeys?: ReadonlySet<string> | undefined;
++}) {
 +  const gt = useGT();
 +  const navigate = useNavigate();
 +  const route = useThreadRouteTarget();
@@ -2058,6 +1478,12 @@ index ad171932..35b2e398 100644
 +  const needsYou: Array<(typeof shells)[number]> = [];
 +  for (const shell of shells) {
 +    if (shell.archivedAt !== null) continue;
++    if (
++      memberProjectKeys !== undefined &&
++      !memberProjectKeys.has(`${shell.environmentId}:${shell.projectId}`)
++    ) {
++      continue;
++    }
 +    const status = resolveThreadListRowStatus(shell);
 +    if (status === "preparing" || status === "working") {
 +      running.push(shell);
@@ -2159,7 +1585,7 @@ index ad171932..35b2e398 100644
  export function SidebarBrandWidthProbe({
    isElectron,
    onWidthChange,
-@@ -202,7 +315,7 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
+@@ -202,7 +329,7 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
    );
  }
  
@@ -2168,7 +1594,7 @@ index ad171932..35b2e398 100644
    return (
      <span className="inline-flex min-w-0 items-baseline gap-1 text-sm font-medium tracking-tight">
        <T3Wordmark aria-hidden className="size-3.5 shrink-0 self-center" />
-@@ -210,14 +323,6 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
+@@ -210,14 +337,6 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
          {/* oxlint-disable-next-line t3code/no-untranslated-copy -- build name */}
          {"Agent Map"}
        </span>
@@ -3212,6 +2638,37 @@ index 7102f8d4..97ba943a 100644
          >
            <T3Wordmark className="size-3.5 shrink-0 self-center text-foreground" aria-hidden />
            {/* oxlint-disable-next-line t3code/no-untranslated-copy -- build name */}
+diff --git a/apps/web/src/hooks/useShownThreadRouteTarget.ts b/apps/web/src/hooks/useShownThreadRouteTarget.ts
+index 754b53f5..701ca759 100644
+--- a/apps/web/src/hooks/useShownThreadRouteTarget.ts
++++ b/apps/web/src/hooks/useShownThreadRouteTarget.ts
+@@ -7,7 +7,10 @@ import {
+   isAppModalPage,
+ } from "../components/sidebar/mainAppLocation";
+ import type { ThreadRouteTarget } from "../threadRoutes";
+-import { useThreadRouteTarget } from "./useThreadRouteTarget";
++import {
++  useHasThreadRouteTargetOverride,
++  useThreadRouteTarget,
++} from "./useThreadRouteTarget";
+ 
+ function threadRouteTargetKey(target: ThreadRouteTarget | null) {
+   if (!target) return null;
+@@ -16,11 +19,13 @@ function threadRouteTargetKey(target: ThreadRouteTarget | null) {
+ 
+ /** Settings and Usage render over the thread that opened them; that thread stays the shown one. */
+ export function useShownThreadRouteTarget() {
++  const hasOverride = useHasThreadRouteTargetOverride();
+   const routeTarget = useThreadRouteTarget();
+   // Read matches, not location, so this agrees with the params useThreadRouteTarget reads.
+-  const modalOpen = useMatches({
++  const routeModalOpen = useMatches({
+     select: (matches) => matches.some((match) => isAppModalPage(match.pathname)),
+   });
++  const modalOpen = hasOverride ? false : routeModalOpen;
+   const [backgroundTarget, setBackgroundTarget] = useState(() =>
+     modalOpen ? getAppModalReturnThreadTarget() : routeTarget,
+   );
 diff --git a/apps/web/src/hooks/useThreadActions.ts b/apps/web/src/hooks/useThreadActions.ts
 index 246afda8..dbd9d18a 100644
 --- a/apps/web/src/hooks/useThreadActions.ts
@@ -3236,6 +2693,50 @@ index 246afda8..dbd9d18a 100644
      showThreadUndoNotice({
        action: "Settled",
        claim: action,
+diff --git a/apps/web/src/hooks/useThreadRouteTarget.ts b/apps/web/src/hooks/useThreadRouteTarget.ts
+index 111f0687..18abc7fc 100644
+--- a/apps/web/src/hooks/useThreadRouteTarget.ts
++++ b/apps/web/src/hooks/useThreadRouteTarget.ts
+@@ -1,11 +1,18 @@
+ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+ import { useParams } from "@tanstack/react-router";
++import { createContext, useContext } from "react";
+ 
+-import {
+-  resolveThreadRouteRef,
+-  resolveThreadRouteTarget,
+-  type ThreadRouteTarget,
+-} from "../threadRoutes";
++import { resolveThreadRouteTarget, type ThreadRouteTarget } from "../threadRoutes";
++
++const ThreadRouteTargetOverrideContext = createContext<ThreadRouteTarget | null | undefined>(
++  undefined,
++);
++
++export const ThreadRouteTargetOverrideProvider = ThreadRouteTargetOverrideContext.Provider;
++
++export function useHasThreadRouteTargetOverride(): boolean {
++  return useContext(ThreadRouteTargetOverrideContext) !== undefined;
++}
+ 
+ function useThreadRouteIds() {
+   const environmentId = useParams({ strict: false, select: (params) => params.environmentId });
+@@ -14,11 +21,14 @@ function useThreadRouteIds() {
+ }
+ 
+ export function useThreadRouteTarget(): ThreadRouteTarget | null {
++  const override = useContext(ThreadRouteTargetOverrideContext);
+   const { environmentId, threadId } = useThreadRouteIds();
+   const draftId = useParams({ strict: false, select: (params) => params.draftId });
++  if (override !== undefined) return override;
+   return resolveThreadRouteTarget({ environmentId, threadId, draftId });
+ }
+ 
+ export function useThreadRouteRef(): ScopedThreadRef | null {
+-  return resolveThreadRouteRef(useThreadRouteIds());
++  const target = useThreadRouteTarget();
++  return target?.kind === "server" ? target.threadRef : null;
+ }
 diff --git a/apps/web/src/index.css b/apps/web/src/index.css
 index 318598b5..2fa12adf 100644
 --- a/apps/web/src/index.css
@@ -3578,7 +3079,7 @@ index 08ea7b0c..a9830f6c 100644
   * For the chat a thread pop-out shows: closes the window and shows its thread in the main window,
   * which comes to the front. Null in the main window, which has nowhere to return to.
 diff --git a/apps/web/src/threadPopoutStore.ts b/apps/web/src/threadPopoutStore.ts
-index d99bf020..baa673c1 100644
+index d99bf020..d869ece3 100644
 --- a/apps/web/src/threadPopoutStore.ts
 +++ b/apps/web/src/threadPopoutStore.ts
 @@ -1,6 +1,6 @@
@@ -3668,7 +3169,7 @@ index d99bf020..baa673c1 100644
  
  export interface ThreadPopoutCitation {
    readonly citation: AssistantCitation;
-@@ -58,18 +113,84 @@ function findThreadPopout(threadRef: ScopedThreadRef): ThreadPopout | undefined
+@@ -58,18 +113,96 @@ function findThreadPopout(threadRef: ScopedThreadRef): ThreadPopout | undefined
    return useThreadPopoutStore.getState().popouts.find((popout) => popout.key === key);
  }
  
@@ -3727,6 +3228,18 @@ index d99bf020..baa673c1 100644
 +  }));
 +}
 +
++export function setProjectPopoutProjects(
++  key: string,
++  projects: ReadonlyArray<PopoutProjectEntry>,
++): void {
++  if (projects.length === 0) return;
++  useThreadPopoutStore.setState((state) => ({
++    projectPopouts: state.projectPopouts.map((current) =>
++      current.key === key ? { ...current, projects: [...projects] } : current,
++    ),
++  }));
++}
++
 +export function toggleProjectInPopout(key: string, entry: PopoutProjectEntry): void {
 +  const popout = findProjectPopoutByKey(key);
 +  if (!popout) return;
@@ -3756,7 +3269,7 @@ index d99bf020..baa673c1 100644
    );
  }
  
-@@ -105,10 +226,12 @@ export function showThreadPopoutCitation(
+@@ -105,10 +238,12 @@ export function showThreadPopoutCitation(
  }
  
  /** The pop-out that has the keyboard, if one does. */
@@ -3773,7 +3286,7 @@ index d99bf020..baa673c1 100644
  }
  
  /**
-@@ -343,10 +466,116 @@ export async function openThreadPopout(
+@@ -343,10 +478,116 @@ export async function openThreadPopout(
    }
  }
  
