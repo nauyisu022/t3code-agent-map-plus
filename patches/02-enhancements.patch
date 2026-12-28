@@ -3115,10 +3115,35 @@ index 111f0687..18abc7fc 100644
 +  return target?.kind === "server" ? target.threadRef : null;
  }
 diff --git a/apps/web/src/index.css b/apps/web/src/index.css
-index 318598b5..2fa12adf 100644
+index 318598b5..2c00b590 100644
 --- a/apps/web/src/index.css
 +++ b/apps/web/src/index.css
-@@ -3007,3 +3007,236 @@ code {
+@@ -2616,10 +2616,23 @@ code {
+ 
+ /* Caps a long path, URL, or chip at 24rem; text past the cap wraps. */
+ .chat-markdown :is(th, td) {
+-  max-width: 24rem;
++  max-width: 26rem;
++  line-height: 1.55;
++  text-wrap: normal;
+   overflow-wrap: break-word;
+ }
+ 
++/* Keep inline code tokens inside tables intact (prevents Chromium from chopping
++   `4C/8Gi` into `4C/8G` + `i` after CJK punctuation or splitting `16 / 492` into
++   ragged two-line code chips, and avoids orphaned closing parentheses). */
++.chat-markdown :is(th, td) :not(pre) > code {
++  display: inline-block;
++  white-space: nowrap;
++  line-height: 1.35;
++  padding: 0.05em 0.3em;
++  vertical-align: baseline;
++}
++
+ .chat-markdown [data-markdown-math] {
+   font-weight: normal;
+   font-style: normal;
+@@ -3007,3 +3020,236 @@ code {
  .messages-timeline-scroll:focus-visible {
    outline: none;
  }
