@@ -1,5 +1,992 @@
+diff --git a/apps/web/src/components/ChatView.tsx b/apps/web/src/components/ChatView.tsx
+index 109a2f6e..525d5b61 100644
+--- a/apps/web/src/components/ChatView.tsx
++++ b/apps/web/src/components/ChatView.tsx
+@@ -239,7 +239,6 @@ import { PopoverCreateHandle } from "./ui/popover";
+ import {
+   selectThreadPanelOpen,
+   selectThreadRightPanelState,
+-  withoutConversationSurfaces,
+   useRightPanelStore,
+ } from "../rightPanelStore";
+ import { isPreviewSupportedInRuntime } from "../previewStateStore";
+@@ -1323,9 +1322,7 @@ export default function ChatView(props: ChatViewProps) {
+   const storedRightPanelState = useRightPanelStore((state) =>
+     selectThreadRightPanelState(state.byThreadKey, activeThreadRef),
+   );
+-  const rightPanelState = poppedOut
+-    ? withoutConversationSurfaces(storedRightPanelState)
+-    : storedRightPanelState;
++  const rightPanelState = storedRightPanelState;
+   const shouldUsePlanSidebarSheet = prefersPlanSidebarSheet && rightPanelState.maximized !== true;
+   const activeRightPanelSurface = rightPanelState.isOpen
+     ? (rightPanelState.surfaces.find((surface) => surface.id === rightPanelState.activeSurfaceId) ??
+@@ -1359,10 +1356,7 @@ export default function ChatView(props: ChatViewProps) {
+     shouldUsePlanSidebarSheet && rightPanelPresent && rightPanelOpen;
+   const rightPanelControlsAtRoot = rightPanelPresent && !shouldUsePlanSidebarSheet;
+   // What the panel draws, which outlives `rightPanelState` while the panel animates closed.
+-  const renderedRightPanelState =
+-    rightPanelPresence.value !== null && poppedOut
+-      ? withoutConversationSurfaces(rightPanelPresence.value)
+-      : rightPanelPresence.value;
++  const renderedRightPanelState = rightPanelPresence.value;
+   const renderedRightPanelSurfaces = renderedRightPanelState?.surfaces ?? [];
+   const renderedRightPanelSurface =
+     renderedRightPanelSurfaces.find(
+@@ -3520,8 +3514,6 @@ export default function ChatView(props: ChatViewProps) {
+   // Side chats do not nest or start from subagents, and older servers would fork a listed thread.
+   const sideChatsOffered =
+     !embedded &&
+-    // A pop-out shows one conversation.
+-    !poppedOut &&
+     canOperateThread &&
+     activeThread?.lineage.sideChat !== true &&
+     !isSubagentThread &&
+diff --git a/apps/web/src/components/DialogWindow.tsx b/apps/web/src/components/DialogWindow.tsx
+index 3cff5ae1..0cfe0c3d 100644
+--- a/apps/web/src/components/DialogWindow.tsx
++++ b/apps/web/src/components/DialogWindow.tsx
+@@ -1,7 +1,7 @@
+ import { Fragment, type ReactNode, useEffect, useEffectEvent, useState } from "react";
+ 
+ import { OwnerWindowContext } from "../lib/ownerWindow";
+-import { useThreadPopoutStore, useWorkingThreadPopout } from "../threadPopoutStore";
++import { hasPopoutWindow, useThreadPopoutStore, useWorkingThreadPopout } from "../threadPopoutStore";
+ import { PortalContainerContext } from "./ui/portal-container";
+ 
+ /**
+@@ -20,7 +20,7 @@ export function DialogWindow(props: {
+   // The window of the latest opening; `popout` is undefined for the main window.
+   const [pin, setPin] = useState({ open, popout: working, windowsClosed: 0 });
+   const windowClosed = useThreadPopoutStore(
+-    (state) => pin.popout !== undefined && !state.popouts.includes(pin.popout),
++    (state) => pin.popout !== undefined && !hasPopoutWindow(state, pin.popout),
+   );
+   if (windowClosed) {
+     // What is left of the dialog is in a window that is gone, and the new key below drops it. A
+@@ -36,7 +36,7 @@ export function DialogWindow(props: {
+   useEffect(() => {
+     if (!open || popout === undefined) return;
+     const cancelIfClosed = () => {
+-      if (!useThreadPopoutStore.getState().popouts.includes(popout)) cancel();
++      if (!hasPopoutWindow(useThreadPopoutStore.getState(), popout)) cancel();
+     };
+     cancelIfClosed();
+     return useThreadPopoutStore.subscribe(cancelIfClosed);
+diff --git a/apps/web/src/components/ProjectPopoutWindow.tsx b/apps/web/src/components/ProjectPopoutWindow.tsx
+new file mode 100644
+index 00000000..c86db083
+--- /dev/null
++++ b/apps/web/src/components/ProjectPopoutWindow.tsx
+@@ -0,0 +1,906 @@
++import { APP_DISPLAY_NAME } from "~/branding";
++import { useBroadcastMode } from "~/hooks/useBroadcastMode";
++import { useNowMinute } from "~/hooks/useNowMinute";
++import { useThreadActions } from "~/hooks/useThreadActions";
++import { useAtomValue } from "@effect/atom-react";
++import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
++import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
++import { threadKey } from "@t3tools/client-runtime/state/entities";
++import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
++import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
++import {
++  hasUnseenCompletion,
++  resolveThreadListRowStatus,
++} from "@t3tools/client-runtime/state/thread-status";
++import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
++import type { ScopedProjectRef, ScopedThreadRef } from "@t3tools/contracts/environment";
++import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
++import { type NavigateOptions, RouterContextProvider, useRouter } from "@tanstack/react-router";
++import { useGT, useMessages } from "gt-react";
++import {
++  CheckIcon,
++  ChevronDownIcon,
++  CircleAlertIcon,
++  CircleCheckIcon,
++  CircleDashedIcon,
++  CircleDotDashedIcon,
++  MessageCircleQuestionIcon,
++  PanelLeftCloseIcon,
++  PanelLeftOpenIcon,
++  PinIcon,
++  PlusIcon,
++  SquarePenIcon,
++  Undo2Icon,
++  UnplugIcon,
++} from "lucide-react";
++import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
++import { createPortal } from "react-dom";
++
++import { ComposerHandleContext } from "../composerHandleContext";
++import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
++import { createNewThreadHandler } from "../hooks/useHandleNewThread";
++import { OwnerWindowContext } from "../lib/ownerWindow";
++import { resolveThreadOpenRoute } from "../lib/sideChatPane";
++import { cn } from "../lib/utils";
++import { usePanelAnimationSettings } from "../panelAnimations";
++import type { AppRouter } from "../router";
++import { readThreadShell, useProjects, useQuietThreadShell, useThreadShells } from "../state/entities";
++import { environmentThreadShells } from "../state/threads";
++import {
++  isThreadRoutePathname,
++  type ThreadRouteTarget,
++} from "../threadRoutes";
++import {
++  revealThreadPopout,
++  setProjectPopoutActiveThread,
++  useThreadPopoutStore,
++  type ProjectPopout,
++} from "../threadPopoutStore";
++import { useUiStateStore } from "../uiStateStore";
++import type { ChatComposerHandle } from "./chat/ChatComposer";
++import { ConfirmDialogHost } from "./ConfirmDialogHost";
++import { ProjectFavicon, ThreadGroupIcon } from "./ProjectFavicon";
++import { QuitHoldOverlay } from "./QuitHoldOverlay";
++import { resolveThreadLastVisitedAt } from "./Sidebar.logic";
++import {
++  SidebarNestedSubagents,
++  SidebarSubagentsCollapsedBadge,
++  SidebarSubagentsToggle,
++} from "./sidebar/SidebarNestedSubagents";
++import { Button } from "./ui/button";
++import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "./ui/empty";
++import { PortalContainerContext } from "./ui/portal-container";
++import { SharedTooltipProvider, SharedTooltipTrigger } from "./ui/shared-tooltip";
++
++function matchesMemberProjects(
++  memberSet: ReadonlySet<string>,
++  environmentId: string,
++  projectId: string,
++): boolean {
++  return memberSet.has(`${environmentId}:${projectId}`);
++}
++
++function parseDraftPathname(pathname: string): DraftId | null {
++  const parts = pathname.replace(/\/$/, "").split("/");
++  if (parts.length !== 3 || parts[0] !== "" || parts[1] !== "draft" || !parts[2]) return null;
++  try {
++    return decodeURIComponent(parts[2]) as DraftId;
++  } catch {
++    return null;
++  }
++}
++
++function parseServerThreadPathname(pathname: string): ScopedThreadRef | null {
++  const parts = pathname.replace(/\/$/, "").split("/");
++  if (parts.length !== 3 || parts[0] !== "" || !parts[1] || !parts[2]) return null;
++  if (parts[1] === "draft" || parts[1] === "settings") return null;
++  try {
++    return scopeThreadRef(
++      decodeURIComponent(parts[1]) as EnvironmentId,
++      decodeURIComponent(parts[2]) as ThreadId,
++    );
++  } catch {
++    return null;
++  }
++}
++
++function createProjectPopoutRouter(
++  router: AppRouter,
++  memberSet: ReadonlySet<string>,
++  onSelectTarget: (target: ThreadRouteTarget) => void,
++): AppRouter {
++  const navigate = (options: NavigateOptions) => {
++    const location = router.buildLocation(options);
++    const draftId = parseDraftPathname(location.pathname);
++    if (draftId !== null) {
++      const draft = useComposerDraftStore.getState().getDraftSession(draftId);
++      if (
++        draft === null ||
++        matchesMemberProjects(memberSet, draft.environmentId, draft.projectId)
++      ) {
++        onSelectTarget({ kind: "draft", draftId });
++        return Promise.resolve();
++      }
++    }
++
++    const threadRef = parseServerThreadPathname(location.pathname);
++    if (threadRef !== null) {
++      const poppedOut = useThreadPopoutStore
++        .getState()
++        .popouts.find((popout) => isThreadRoutePathname(location.pathname, popout.threadRef));
++      if (poppedOut !== undefined) {
++        revealThreadPopout(poppedOut.threadRef);
++        return Promise.resolve();
++      }
++      const shell = readThreadShell(threadRef);
++      const draftByRef = useComposerDraftStore.getState().getDraftThreadByRef(threadRef);
++      const belongsToProject =
++        (shell !== null &&
++          matchesMemberProjects(memberSet, shell.environmentId, shell.projectId)) ||
++        (draftByRef !== null &&
++          matchesMemberProjects(memberSet, draftByRef.environmentId, draftByRef.projectId));
++      if (belongsToProject) {
++        onSelectTarget({ kind: "server", threadRef });
++        return Promise.resolve();
++      }
++    }
++
++    void window.desktopBridge?.revealWindow();
++    return router.navigate(options);
++  };
++  return Object.create(router, { navigate: { value: navigate } });
++}
++
++interface GroupedEntry {
++  readonly kind: "group";
++  readonly group: ThreadGroup;
++  readonly members: ReadonlyArray<EnvironmentThreadShell>;
++}
++
++interface SingleEntry {
++  readonly kind: "thread";
++  readonly shell: EnvironmentThreadShell;
++}
++
++type SidebarEntry = GroupedEntry | SingleEntry;
++
++function buildProjectSidebarEntries(
++  threads: ReadonlyArray<EnvironmentThreadShell>,
++): ReadonlyArray<SidebarEntry> {
++  const entries: SidebarEntry[] = [];
++  const groupIndexById = new Map<string, number>();
++  const groupMembersById = new Map<string, EnvironmentThreadShell[]>();
++  for (const shell of threads) {
++    const group = shell.group;
++    if (!group) {
++      entries.push({ kind: "thread", shell });
++      continue;
++    }
++    const existing = groupMembersById.get(group.id);
++    if (existing) {
++      existing.push(shell);
++      continue;
++    }
++    const members = [shell];
++    groupMembersById.set(group.id, members);
++    groupIndexById.set(group.id, entries.length);
++    entries.push({ kind: "group", group, members });
++  }
++  return entries;
++}
++
++function compareProjectThreads(a: EnvironmentThreadShell, b: EnvironmentThreadShell): number {
++  const aPinned = a.pinnedAt != null ? 1 : 0;
++  const bPinned = b.pinnedAt != null ? 1 : 0;
++  if (aPinned !== bPinned) return bPinned - aPinned;
++  const aTime = Date.parse(resolveThreadActivityTimestamp(a) ?? a.createdAt) || 0;
++  const bTime = Date.parse(resolveThreadActivityTimestamp(b) ?? b.createdAt) || 0;
++  return bTime - aTime;
++}
++
++function ProjectThreadStatusIcon({
++  shell,
++  threadKey,
++}: {
++  readonly shell: EnvironmentThreadShell;
++  readonly threadKey: string;
++}) {
++  const gt = useGT();
++  const localLastVisitedAt = useUiStateStore((state) => state.threadLastVisitedAtById[threadKey]);
++  const thread = {
++    ...shell,
++    lastVisitedAt: resolveThreadLastVisitedAt(shell.lastVisitedAt, localLastVisitedAt),
++  };
++  const status = resolveThreadListRowStatus(thread);
++  switch (status) {
++    case "preparing":
++    case "working":
++      return (
++        <CircleDashedIcon
++          role="img"
++          aria-label={gt({ context: "thread status" })`Working`}
++          className="size-3.5 shrink-0 text-info-foreground visible-animate-spin"
++        />
++      );
++    case "waiting":
++      return (
++        <CircleDotDashedIcon
++          role="img"
++          aria-label={gt({ context: "thread status" })`Waiting`}
++          className="size-3.5 shrink-0 text-muted-foreground"
++        />
++      );
++    case "approval":
++    case "input":
++    case "action":
++    case "request":
++      return (
++        <MessageCircleQuestionIcon
++          role="img"
++          aria-label={gt`Needs you`}
++          className="size-3.5 shrink-0 text-warning-foreground"
++        />
++      );
++    case "connecting":
++    case "reconnecting":
++    case "offline":
++      return (
++        <UnplugIcon
++          role="img"
++          aria-label={gt`Offline`}
++          className="size-3.5 shrink-0 text-muted-foreground"
++        />
++      );
++    case "limited":
++    case "failed":
++      return (
++        <CircleAlertIcon
++          role="img"
++          aria-label={gt({ context: "thread status" })`Failed`}
++          className="size-3.5 shrink-0 text-error-foreground"
++        />
++      );
++    case "ready":
++      return hasUnseenCompletion(thread) ? (
++        <CircleCheckIcon
++          role="img"
++          aria-label={gt({ context: "thread status" })`Done`}
++          className="size-3.5 shrink-0 text-success-foreground"
++        />
++      ) : null;
++  }
++}
++
++function ProjectThreadRelativeTime({ timestamp }: { readonly timestamp: string | null }) {
++  const nowMinute = useNowMinute();
++  const m = useMessages();
++  if (timestamp === null) return null;
++  return (
++    <span className="shrink-0 text-[0.71875rem] tabular-nums text-secondary-label">
++      {formatCompactRelativeTime(timestamp, m, Date.parse(`${nowMinute}:00.000Z`))}
++    </span>
++  );
++}
++
++function ProjectSidebarThreadItem({
++  shell,
++  selectedMainRef,
++  inGroup,
++  isLastInGroup,
++  onSelectThread,
++  onSelectChild,
++  onSetSettled,
++  onDeleteSideChat,
++}: {
++  readonly shell: EnvironmentThreadShell;
++  readonly selectedMainRef: ScopedThreadRef | null;
++  readonly inGroup?: boolean;
++  readonly isLastInGroup?: boolean;
++  readonly onSelectThread: (ref: ScopedThreadRef) => void;
++  readonly onSelectChild: (childRef: ScopedThreadRef, childShell: EnvironmentThreadShell) => void;
++  readonly onSetSettled: (ref: ScopedThreadRef, settled: boolean) => void;
++  readonly onDeleteSideChat: (ref: ScopedThreadRef) => void;
++}) {
++  const gt = useGT();
++  const ref = scopeThreadRef(shell.environmentId, shell.id);
++  const key = scopedThreadKey(ref);
++  const isSelected =
++    selectedMainRef !== null &&
++    selectedMainRef.environmentId === ref.environmentId &&
++    selectedMainRef.threadId === ref.threadId;
++  const isSettled = shell.settledOverride === "settled";
++  const settleLabel = isSettled ? gt`Un-settle thread` : gt`Settle thread`;
++  const activityTimestamp = resolveThreadActivityTimestamp(shell);
++
++  return (
++    <li
++      data-thread-item
++      className={cn(
++        "relative",
++        inGroup && "am-group-card-row px-1",
++        inGroup && isLastInGroup && "am-group-card-last pb-1",
++      )}
++    >
++      <div
++        data-testid={inGroup ? "sidebar-row-outline" : "sidebar-row-folder"}
++        className="group/project-row relative flex min-w-0 items-center"
++      >
++        <SidebarSubagentsToggle threadRef={ref} title={shell.title} />
++        <button
++          type="button"
++          onClick={() => onSelectThread(ref)}
++          aria-current={isSelected ? "page" : undefined}
++          className={cn(
++            "flex h-7 min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md ps-4.5 pe-2 text-left text-[0.84375rem] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
++            isSelected
++              ? "bg-sidebar-row-active text-sidebar-foreground font-medium not-focus-visible:light:ring-1 not-focus-visible:light:ring-inset not-focus-visible:light:ring-sidebar-border/70"
++              : "text-sidebar-foreground/88 hover:bg-sidebar-row-hover hover:text-foreground",
++          )}
++        >
++          {shell.pinnedAt != null ? (
++            <PinIcon className="size-3 shrink-0 text-muted-foreground/70" aria-hidden />
++          ) : null}
++          <span className="min-w-0 flex-1 truncate">{shell.title}</span>
++          <SidebarSubagentsCollapsedBadge threadRef={ref} />
++          <span className="flex shrink-0 items-center gap-1 group-any-hover/project-row:opacity-0 group-has-[[data-settle]:focus-visible]/project-row:opacity-0">
++            <ProjectThreadStatusIcon shell={shell} threadKey={key} />
++            <ProjectThreadRelativeTime timestamp={activityTimestamp} />
++          </span>
++        </button>
++        <SharedTooltipTrigger
++          side="right"
++          label={settleLabel}
++          render={
++            <button
++              type="button"
++              data-settle
++              aria-label={settleLabel}
++              onClick={(event) => {
++                event.stopPropagation();
++                onSetSettled(ref, !isSettled);
++              }}
++              className="pointer-events-none absolute inset-y-0 end-0 flex cursor-pointer items-center rounded-md ps-1.5 pe-2 text-muted-foreground opacity-0 outline-none hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring group-any-hover/project-row:pointer-events-auto group-any-hover/project-row:opacity-100"
++            />
++          }
++        >
++          {isSettled ? <Undo2Icon className="size-3.5" /> : <CheckIcon className="size-3.5" />}
++        </SharedTooltipTrigger>
++      </div>
++      <SidebarNestedSubagents
++        threadRef={ref}
++        activeMainRef={selectedMainRef}
++        onSelectChild={onSelectChild}
++        onSetSettled={onSetSettled}
++        onDeleteSideChat={onDeleteSideChat}
++      />
++    </li>
++  );
++}
++
++export function ProjectPopoutWindow({
++  popout,
++  startPopoutWindow,
++}: {
++  readonly popout: ProjectPopout;
++  readonly startPopoutWindow: (view: Window) => () => void;
++}) {
++  const gt = useGT();
++  const router = useRouter();
++  const { ChatView } = popout;
++  const memberSet = useMemo(
++    () =>
++      new Set(
++        popout.memberProjectRefs.map(
++          (ref: ScopedProjectRef) => `${ref.environmentId}:${ref.projectId}`,
++        ),
++      ),
++    [popout.memberProjectRefs],
++  );
++
++  const [selectedTarget, setSelectedTarget] = useState<ThreadRouteTarget | null>(() =>
++    popout.initialThreadRef ? { kind: "server", threadRef: popout.initialThreadRef } : null,
++  );
++  const [sidebarOpen, setSidebarOpen] = useState(true);
++  const [settledExpanded, setSettledExpanded] = useState(false);
++  const [collapsedGroups, setCollapsedGroups] = useState<Readonly<Record<string, boolean>>>({});
++
++  const [popoutRouter] = useState(() =>
++    createProjectPopoutRouter(router, memberSet, (nextTarget) => setSelectedTarget(nextTarget)),
++  );
++  const handleNewThread = useMemo(() => createNewThreadHandler(popoutRouter), [popoutRouter]);
++
++  const projects = useProjects();
++  const defaultProject = useMemo(
++    () =>
++      projects.find(
++        (p) =>
++          p.environmentId === popout.defaultProjectRef.environmentId &&
++          p.id === popout.defaultProjectRef.projectId,
++      ) ?? null,
++    [projects, popout.defaultProjectRef.environmentId, popout.defaultProjectRef.projectId],
++  );
++
++  const allShells = useThreadShells();
++  const hiddenKeys = useAtomValue(environmentThreadShells.hiddenThreadKeysAtom);
++
++  const { activeThreads, settledThreads, runningCount } = useMemo(() => {
++    const active: EnvironmentThreadShell[] = [];
++    const settled: EnvironmentThreadShell[] = [];
++    let running = 0;
++    for (const shell of allShells) {
++      if (!matchesMemberProjects(memberSet, shell.environmentId, shell.projectId)) continue;
++      if (shell.deletedAt != null || shell.archivedAt != null) continue;
++      const status = resolveThreadListRowStatus(shell);
++      if (status === "preparing" || status === "working") running += 1;
++      if (shell.lineage.sideChat === true || shell.lineage.relationshipToParent === "subagent") {
++        continue;
++      }
++      if (hiddenKeys.has(threadKey({ environmentId: shell.environmentId, threadId: shell.id }))) {
++        continue;
++      }
++      if (shell.settledOverride === "settled") settled.push(shell);
++      else active.push(shell);
++    }
++    active.sort(compareProjectThreads);
++    settled.sort(compareProjectThreads);
++    return { activeThreads: active, settledThreads: settled, runningCount: running };
++  }, [allShells, memberSet, hiddenKeys]);
++
++  const activeEntries = useMemo(() => buildProjectSidebarEntries(activeThreads), [activeThreads]);
++
++  const draftId = selectedTarget?.kind === "draft" ? selectedTarget.draftId : null;
++  const draftSession = useComposerDraftStore((store) =>
++    draftId === null ? null : store.getDraftSession(draftId),
++  );
++  const draftRedirect = useComposerDraftStore((store) =>
++    draftId === null ? null : store.getPromotedDraftRedirect(draftId),
++  );
++  const serverThreadRef = selectedTarget?.kind === "server" ? selectedTarget.threadRef : null;
++  const selectedServerShell = useQuietThreadShell(serverThreadRef);
++
++  const [handoffKey, setHandoffKey] = useState<{ threadKey: string; key: string } | null>(null);
++  const nextHandoffKey =
++    draftId !== null && draftSession === null && draftRedirect
++      ? handoffKey?.key === draftId
++        ? handoffKey
++        : { threadKey: scopedThreadKey(draftRedirect), key: draftId }
++      : serverThreadRef && handoffKey?.threadKey === scopedThreadKey(serverThreadRef)
++        ? handoffKey
++        : null;
++  if (nextHandoffKey !== handoffKey) {
++    setHandoffKey(nextHandoffKey);
++  }
++
++  // Promote draft selection to its server thread once sent.
++  useEffect(() => {
++    if (draftId !== null && draftSession === null && draftRedirect) {
++      setSelectedTarget({ kind: "server", threadRef: draftRedirect });
++    }
++  }, [draftId, draftSession, draftRedirect]);
++
++  // Auto-select the top thread when nothing is selected or the selected thread was removed.
++  useEffect(() => {
++    if (selectedTarget === null) {
++      const first = activeThreads[0] ?? settledThreads[0];
++      if (first) {
++        setSelectedTarget({ kind: "server", threadRef: scopeThreadRef(first.environmentId, first.id) });
++      }
++      return;
++    }
++    if (
++      selectedTarget.kind === "server" &&
++      selectedServerShell === null &&
++      !useComposerDraftStore.getState().getDraftThreadByRef(selectedTarget.threadRef)
++    ) {
++      const fallback = activeThreads[0] ?? settledThreads[0] ?? null;
++      if (fallback) {
++        setSelectedTarget({
++          kind: "server",
++          threadRef: scopeThreadRef(fallback.environmentId, fallback.id),
++        });
++      }
++    }
++  }, [selectedTarget, selectedServerShell, activeThreads, settledThreads]);
++
++  useEffect(() => startPopoutWindow(popout.window), [popout.window, startPopoutWindow]);
++
++  const panelAnimations = usePanelAnimationSettings();
++  const broadcasting = useBroadcastMode(popout.window);
++  const composerRef = useRef<ChatComposerHandle | null>(null);
++
++  const activeMainRef: ScopedThreadRef | null =
++    selectedTarget?.kind === "server"
++      ? selectedTarget.threadRef
++      : draftRedirect ?? null;
++
++  useEffect(() => {
++    setProjectPopoutActiveThread(popout.projectKey, activeMainRef);
++  }, [popout.projectKey, activeMainRef]);
++
++  const isZh = gt`Copy path` === "复制路径";
++
++  const content = (
++    <ProjectPopoutInner
++      popout={popout}
++      ChatView={ChatView}
++      defaultProject={defaultProject}
++      activeEntries={activeEntries}
++      activeThreadsCount={activeThreads.length}
++      settledThreads={settledThreads}
++      runningCount={runningCount}
++      sidebarOpen={sidebarOpen}
++      setSidebarOpen={setSidebarOpen}
++      settledExpanded={settledExpanded}
++      setSettledExpanded={setSettledExpanded}
++      collapsedGroups={collapsedGroups}
++      setCollapsedGroups={setCollapsedGroups}
++      selectedTarget={selectedTarget}
++      setSelectedTarget={setSelectedTarget}
++      activeMainRef={activeMainRef}
++      draftSession={draftSession}
++      draftRedirect={draftRedirect}
++      handoffKey={nextHandoffKey?.key}
++      onNewThread={() => void handleNewThread(popout.defaultProjectRef)}
++      onNewThreadInGroup={(group) => void handleNewThread(popout.defaultProjectRef, { group })}
++      isZh={isZh}
++    />
++  );
++
++  const windowTitle = broadcasting
++    ? APP_DISPLAY_NAME
++    : selectedServerShell
++      ? `${popout.displayName} — ${selectedServerShell.title}`
++      : popout.displayName;
++
++  return createPortal(
++    <div
++      className="flex h-dvh min-h-0 flex-row overflow-hidden bg-background text-foreground"
++      data-panel-animations={panelAnimations.active ? "true" : "false"}
++      style={{ "--panel-animation-duration": `${panelAnimations.durationMs}ms` } as CSSProperties}
++    >
++      <title>{windowTitle}</title>
++      <RouterContextProvider router={popoutRouter}>
++        <OwnerWindowContext value={popout.window}>
++          <PortalContainerContext value={popout.popups}>
++            <ConfirmDialogHost />
++            <SharedTooltipProvider>
++              <ComposerHandleContext value={composerRef}>{content}</ComposerHandleContext>
++            </SharedTooltipProvider>
++          </PortalContainerContext>
++        </OwnerWindowContext>
++      </RouterContextProvider>
++      <QuitHoldOverlay />
++    </div>,
++    popout.chat,
++  );
++}
++
++function ProjectPopoutInner({
++  popout,
++  ChatView,
++  defaultProject,
++  activeEntries,
++  activeThreadsCount,
++  settledThreads,
++  runningCount,
++  sidebarOpen,
++  setSidebarOpen,
++  settledExpanded,
++  setSettledExpanded,
++  collapsedGroups,
++  setCollapsedGroups,
++  selectedTarget,
++  setSelectedTarget,
++  activeMainRef,
++  draftSession,
++  draftRedirect,
++  handoffKey,
++  onNewThread,
++  onNewThreadInGroup,
++  isZh,
++}: {
++  readonly popout: ProjectPopout;
++  readonly ChatView: ProjectPopout["ChatView"];
++  readonly defaultProject: ReturnType<typeof useProjects>[number] | null;
++  readonly activeEntries: ReadonlyArray<SidebarEntry>;
++  readonly activeThreadsCount: number;
++  readonly settledThreads: ReadonlyArray<EnvironmentThreadShell>;
++  readonly runningCount: number;
++  readonly sidebarOpen: boolean;
++  readonly setSidebarOpen: (open: boolean) => void;
++  readonly settledExpanded: boolean;
++  readonly setSettledExpanded: (open: boolean) => void;
++  readonly collapsedGroups: Readonly<Record<string, boolean>>;
++  readonly setCollapsedGroups: (
++    updater: (prev: Readonly<Record<string, boolean>>) => Readonly<Record<string, boolean>>,
++  ) => void;
++  readonly selectedTarget: ThreadRouteTarget | null;
++  readonly setSelectedTarget: (target: ThreadRouteTarget | null) => void;
++  readonly activeMainRef: ScopedThreadRef | null;
++  readonly draftSession: ReturnType<ReturnType<typeof useComposerDraftStore.getState>["getDraftSession"]>;
++  readonly draftRedirect: ScopedThreadRef | null;
++  readonly handoffKey: string | undefined;
++  readonly onNewThread: () => void;
++  readonly onNewThreadInGroup: (group: ThreadGroup) => void;
++  readonly isZh: boolean;
++}) {
++  const gt = useGT();
++  const { settleThread, unsettleThread, confirmAndDeleteThread } = useThreadActions();
++
++  const handleSetSettled = (ref: ScopedThreadRef, settled: boolean) => {
++    if (settled) void settleThread(ref);
++    else void unsettleThread(ref);
++  };
++
++  const handleDeleteSideChat = (ref: ScopedThreadRef) => {
++    void confirmAndDeleteThread(ref);
++  };
++
++  const handleSelectThread = (ref: ScopedThreadRef) => {
++    setSelectedTarget({ kind: "server", threadRef: ref });
++  };
++
++  const handleSelectChild = (childRef: ScopedThreadRef, childShell: EnvironmentThreadShell) => {
++    const hostRef = resolveThreadOpenRoute(childRef, childShell.source, false);
++    setSelectedTarget({ kind: "server", threadRef: hostRef });
++  };
++
++  const mainPaneStyle = {
++    "--desktop-window-controls-inset": sidebarOpen ? "0px" : "116px",
++  } as CSSProperties;
++
++  let chatPane: React.ReactNode;
++  if (selectedTarget?.kind === "draft" && draftSession) {
++    chatPane = (
++      <ChatView
++        key={selectedTarget.draftId}
++        draftId={selectedTarget.draftId}
++        environmentId={draftSession.environmentId}
++        threadId={draftSession.threadId}
++        routeKind="draft"
++      />
++    );
++  } else if (selectedTarget?.kind === "draft" && draftRedirect) {
++    chatPane = (
++      <ChatView
++        key={selectedTarget.draftId}
++        environmentId={draftRedirect.environmentId}
++        threadId={draftRedirect.threadId}
++        routeKind="server"
++      />
++    );
++  } else if (selectedTarget?.kind === "server") {
++    chatPane = (
++      <ChatView
++        key={handoffKey}
++        environmentId={selectedTarget.threadRef.environmentId}
++        threadId={selectedTarget.threadRef.threadId}
++        routeKind="server"
++      />
++    );
++  } else {
++    chatPane = (
++      <Empty className="flex-1">
++        <EmptyHeader>
++          <EmptyTitle>
++            {isZh ? `${popout.displayName} 暂无会话` : `No threads in ${popout.displayName}`}
++          </EmptyTitle>
++        </EmptyHeader>
++        <EmptyContent className="flex-row justify-center">
++          <Button size="sm" onClick={onNewThread}>
++            <PlusIcon className="size-3.5" />
++            {gt`New thread`}
++          </Button>
++        </EmptyContent>
++      </Empty>
++    );
++  }
++
++  return (
++    <>
++      {sidebarOpen ? (
++        <aside className="flex h-full w-64 shrink-0 flex-col border-e border-sidebar-border bg-sidebar text-sidebar-foreground select-none">
++          {/* Top drag bar leaving room for macOS traffic lights */}
++          <div className="drag-region flex h-10 shrink-0 items-center justify-between gap-1 border-b border-sidebar-border/60 pe-2 ps-2 [[data-popout-window-buttons]_&]:ps-[82px]">
++            <SharedTooltipTrigger
++              side="bottom"
++              label={isZh ? "收起项目侧边栏" : "Collapse project sidebar"}
++              render={
++                <button
++                  type="button"
++                  onClick={() => setSidebarOpen(false)}
++                  className="no-drag flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-sidebar-row-hover hover:text-foreground"
++                />
++              }
++            >
++              <PanelLeftCloseIcon className="size-4" />
++            </SharedTooltipTrigger>
++            <SharedTooltipTrigger
++              side="bottom"
++              label={gt`New thread`}
++              render={
++                <button
++                  type="button"
++                  onClick={onNewThread}
++                  className="no-drag flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-sidebar-row-hover hover:text-foreground"
++                />
++              }
++            >
++              <SquarePenIcon className="size-4" />
++            </SharedTooltipTrigger>
++          </div>
++
++          {/* Project header */}
++          <div className="flex shrink-0 items-center gap-2 border-b border-sidebar-border/50 px-3 py-2">
++            {defaultProject ? (
++              <ProjectFavicon project={defaultProject} className="size-4 shrink-0" />
++            ) : null}
++            <span className="min-w-0 flex-1 truncate text-[0.875rem] font-semibold text-sidebar-foreground">
++              {popout.displayName}
++            </span>
++            {runningCount > 0 ? (
++              <span className="am-project-running inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[0.6875rem] font-medium tabular-nums">
++                <span className="am-pulse-dot size-1.5 rounded-full bg-current" />
++                {runningCount}
++              </span>
++            ) : activeThreadsCount > 0 ? (
++              <span className="shrink-0 text-xs tabular-nums text-secondary-label">
++                {activeThreadsCount}
++              </span>
++            ) : null}
++          </div>
++
++          {/* Project thread list */}
++          <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
++            {activeEntries.length > 0 ? (
++              <ul className="flex flex-col gap-0.5">
++                {activeEntries.map((entry) => {
++                  if (entry.kind === "thread") {
++                    return (
++                      <ProjectSidebarThreadItem
++                        key={scopedThreadKey(
++                          scopeThreadRef(entry.shell.environmentId, entry.shell.id),
++                        )}
++                        shell={entry.shell}
++                        selectedMainRef={activeMainRef}
++                        onSelectThread={handleSelectThread}
++                        onSelectChild={handleSelectChild}
++                        onSetSettled={handleSetSettled}
++                        onDeleteSideChat={handleDeleteSideChat}
++                      />
++                    );
++                  }
++                  const collapsed = collapsedGroups[entry.group.id] === true;
++                  return (
++                    <li key={`group:${entry.group.id}`} className="my-1">
++                      <div
++                        className={cn(
++                          "am-group-card-head group/proj-group relative flex items-center gap-1 px-1.5 py-1",
++                          collapsed && "am-group-card-closed",
++                        )}
++                      >
++                        <button
++                          type="button"
++                          onClick={() =>
++                            setCollapsedGroups((prev) => ({
++                              ...prev,
++                              [entry.group.id]: !collapsed,
++                            }))
++                          }
++                          className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md py-0.5 text-left text-[0.8125rem] font-medium text-sidebar-foreground/90 outline-none hover:text-foreground"
++                        >
++                          <ChevronDownIcon
++                            className={cn(
++                              "size-3 shrink-0 text-icon-muted transition-transform",
++                              collapsed && "-rotate-90",
++                            )}
++                          />
++                          <ThreadGroupIcon icon={entry.group.icon} className="size-3.5 shrink-0" />
++                          <span className="min-w-0 flex-1 truncate">{entry.group.name}</span>
++                          <span className="shrink-0 text-[0.6875rem] tabular-nums text-secondary-label group-hover/proj-group:opacity-0">
++                            {entry.members.length}
++                          </span>
++                        </button>
++                        <SharedTooltipTrigger
++                          side="right"
++                          label={gt`New thread in group`}
++                          render={
++                            <button
++                              type="button"
++                              onClick={() => onNewThreadInGroup(entry.group)}
++                              className="pointer-events-none absolute end-1.5 flex size-5 cursor-pointer items-center justify-center rounded text-muted-foreground opacity-0 hover:bg-sidebar-row-hover hover:text-foreground group-hover/proj-group:pointer-events-auto group-hover/proj-group:opacity-100"
++                            />
++                          }
++                        >
++                          <PlusIcon className="size-3.5" />
++                        </SharedTooltipTrigger>
++                      </div>
++                      {!collapsed ? (
++                        <ul className="flex flex-col gap-0.5">
++                          {entry.members.map((member, idx) => (
++                            <ProjectSidebarThreadItem
++                              key={scopedThreadKey(scopeThreadRef(member.environmentId, member.id))}
++                              shell={member}
++                              selectedMainRef={activeMainRef}
++                              inGroup
++                              isLastInGroup={idx === entry.members.length - 1}
++                              onSelectThread={handleSelectThread}
++                              onSelectChild={handleSelectChild}
++                              onSetSettled={handleSetSettled}
++                              onDeleteSideChat={handleDeleteSideChat}
++                            />
++                          ))}
++                        </ul>
++                      ) : null}
++                    </li>
++                  );
++                })}
++              </ul>
++            ) : (
++              <div className="px-2 py-4 text-center text-xs text-muted-foreground">
++                {isZh ? "暂无进行中的会话" : "No active threads"}
++              </div>
++            )}
++
++            {settledThreads.length > 0 ? (
++              <div className="mt-3 border-t border-sidebar-border/50 pt-2">
++                <button
++                  type="button"
++                  onClick={() => setSettledExpanded(!settledExpanded)}
++                  className="flex h-6 w-full cursor-pointer items-center gap-1.5 rounded-md px-2 text-left text-xs text-secondary-label hover:bg-sidebar-row-hover hover:text-foreground"
++                >
++                  <ChevronDownIcon
++                    className={cn(
++                      "size-3 shrink-0 transition-transform",
++                      !settledExpanded && "-rotate-90",
++                    )}
++                  />
++                  <span>{gt`${{ count: settledThreads.length }} settled`}</span>
++                </button>
++                {settledExpanded ? (
++                  <ul className="mt-1 flex flex-col gap-0.5 opacity-80">
++                    {settledThreads.map((shell) => (
++                      <ProjectSidebarThreadItem
++                        key={scopedThreadKey(scopeThreadRef(shell.environmentId, shell.id))}
++                        shell={shell}
++                        selectedMainRef={activeMainRef}
++                        onSelectThread={handleSelectThread}
++                        onSelectChild={handleSelectChild}
++                        onSetSettled={handleSetSettled}
++                        onDeleteSideChat={handleDeleteSideChat}
++                      />
++                    ))}
++                  </ul>
++                ) : null}
++              </div>
++            ) : null}
++          </div>
++        </aside>
++      ) : null}
++
++      <div
++        className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-background"
++        style={mainPaneStyle}
++      >
++        {!sidebarOpen ? (
++          <div className="no-drag absolute top-1.5 left-2 z-30 flex items-center [[data-popout-window-buttons]_&]:left-[82px]">
++            <SharedTooltipTrigger
++              side="bottom"
++              label={isZh ? "展开项目侧边栏" : "Expand project sidebar"}
++              render={
++                <button
++                  type="button"
++                  onClick={() => setSidebarOpen(true)}
++                  className="flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
++                />
++              }
++            >
++              <PanelLeftOpenIcon className="size-4" />
++            </SharedTooltipTrigger>
++          </div>
++        ) : null}
++        {chatPane}
++      </div>
++    </>
++  );
++}
 diff --git a/apps/web/src/components/Sidebar.tsx b/apps/web/src/components/Sidebar.tsx
-index cbe663b0..497dee3d 100644
+index cbe663b0..6177d785 100644
 --- a/apps/web/src/components/Sidebar.tsx
 +++ b/apps/web/src/components/Sidebar.tsx
 @@ -160,6 +160,7 @@ import {
@@ -18,7 +1005,25 @@ index cbe663b0..497dee3d 100644
    readEnvironmentThreadGroupsEnabled,
  } from "../state/entities";
  import { usePagePanelRef } from "../state/pagePanel";
-@@ -273,7 +275,11 @@ import {
+@@ -206,8 +208,15 @@ import {
+   isThreadTriageAction,
+   threadActionRequiresOperate,
+ } from "./threadActionMenu.logic";
+-import { closeThreadPopout, isThreadPoppedOut, threadPopoutsSupported } from "../threadPopoutStore";
+-import { popOutThread } from "../threadPopoutActions";
++import {
++  closeProjectPopout,
++  closeThreadPopout,
++  isProjectPoppedOut,
++  isThreadPoppedOut,
++  revealProjectPopout,
++  threadPopoutsSupported,
++} from "../threadPopoutStore";
++import { popOutProject, popOutThread } from "../threadPopoutActions";
+ import {
+   applySidebarThreadDrop,
+   groupSidebarThreadsByProject,
+@@ -273,7 +282,11 @@ import {
    SidebarThreadGroup,
    useSidebarOutlines,
  } from "./sidebar/SidebarThreadGroup";
@@ -31,7 +1036,7 @@ index cbe663b0..497dee3d 100644
  import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
  import { onNavigationBlocked } from "../lib/navigationBlockers";
  import { restoreFocusOnThreadReenter } from "../lib/terminalFocus";
-@@ -420,7 +426,7 @@ const EMPTY_THREADS: readonly EnvironmentThreadShell[] = [];
+@@ -420,7 +433,7 @@ const EMPTY_THREADS: readonly EnvironmentThreadShell[] = [];
  const EMPTY_DRAFT_IDS: readonly DraftId[] = [];
  
  const REVEAL_ROW_CLASS_NAME =
@@ -40,7 +1045,7 @@ index cbe663b0..497dee3d 100644
  const SETTLED_SHELF_EXPANDED_KEY = "t3code:sidebar:settled-expanded";
  const SNOOZED_SHELF_EXPANDED_KEY = "t3code:sidebar:snoozed-expanded";
  const WORKING_SHELF_EXPANDED_KEY = "t3code:sidebar:working-expanded";
-@@ -1064,6 +1070,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -1064,6 +1077,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
      markThreadUnread,
      archiveThread,
      deleteThread,
@@ -48,7 +1053,89 @@ index cbe663b0..497dee3d 100644
    } = useThreadActions();
    const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
      reportFailure: false,
-@@ -1544,6 +1551,25 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -1448,11 +1462,33 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+       const api = readLocalApi();
+       if (!api) return;
+       void (async () => {
++        const copyPathLabel = gt`Copy path`;
++        const isZh = copyPathLabel === "复制路径";
++        const projectPoppedOut = isProjectPoppedOut(group.projectKey);
+         const clicked = await settlePromise(() =>
+           api.contextMenu.show(
+             [
+               { id: "new-thread", label: gt`New thread` },
+-              { id: "copy-path", label: gt`Copy path` },
++              ...(threadPopoutsSupported
++                ? projectPoppedOut
++                  ? [
++                      {
++                        id: "reveal-project-popout",
++                        label: isZh ? "显示项目独立窗口" : "Show project window",
++                      },
++                      {
++                        id: "popout-project",
++                        label: isZh ? "关闭项目独立窗口" : "Close project window",
++                      },
++                    ]
++                  : [
++                      {
++                        id: "popout-project",
++                        label: isZh ? "在独立窗口中打开项目" : "Pop out project",
++                      },
++                    ]
++                : []),
++              { id: "copy-path", label: copyPathLabel },
+               ...(canPinProject(group)
+                 ? [
+                     group.pinned
+@@ -1471,6 +1507,46 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+           case "new-thread":
+             startThreadInProjectFolder(group);
+             return;
++          case "reveal-project-popout":
++            revealProjectPopout(group.projectKey);
++            return;
++          case "popout-project": {
++            if (isProjectPoppedOut(group.projectKey)) {
++              closeProjectPopout(group.projectKey);
++              return;
++            }
++            const [entry] = buildSidebarProjectPickerEntries({
++              groups: [group],
++              preferredProjectRef: resolveThreadActionProjectRef({
++                ...newThreadContext,
++                activeThread: newThreadContext.activeThread ?? undefined,
++              }),
++            });
++            const target = entry?.targetProject ?? group;
++            const defaultProjectRef = readNewThreadProjectRef(
++              scopeProjectRef(target.environmentId, target.id),
++            );
++            const active = newThreadContext.activeThread;
++            const initialThreadRef =
++              active &&
++              group.memberProjectRefs.some(
++                (ref) =>
++                  ref.environmentId === active.environmentId && ref.projectId === active.projectId,
++              )
++                ? scopeThreadRef(active.environmentId, active.id)
++                : null;
++            popOutProject(
++              {
++                projectKey: group.projectKey,
++                displayName: group.displayName,
++                defaultProjectRef,
++                memberProjectRefs: group.memberProjectRefs,
++                initialThreadRef,
++              },
++              messages,
++            );
++            return;
++          }
+           case "copy-path":
+             copyPathToClipboard(group.workspaceRoot, { path: group.workspaceRoot });
+             return;
+@@ -1544,6 +1620,25 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
        scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
    });
  
@@ -74,7 +1161,7 @@ index cbe663b0..497dee3d 100644
    const setThreadGroups = useSetThreadGroups();
    const {
      outlines,
-@@ -1555,7 +1581,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -1555,7 +1650,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
    } = useSidebarOutlines({
      sections: [
        ["pinned", pinnedThreads],
@@ -87,7 +1174,7 @@ index cbe663b0..497dee3d 100644
        ["working", workingShelfExpanded ? visibleWorkingThreads : []],
        ["snoozed", snoozedShelfExpanded ? visibleSnoozedThreads : []],
        ["settled", settledShelfExpanded ? renderedSettledThreads : []],
-@@ -3882,6 +3912,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -3882,6 +3981,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                searchHighlight={searchHighlight}
                onClearSearch={clearThreadSearch}
              />
@@ -104,7 +1191,7 @@ index cbe663b0..497dee3d 100644
              {scopedProjectGroups.length > 0 && !showEmptyState ? (
                <div className="mt-1 flex px-2">
                  <SharedTooltipTrigger
-@@ -4126,6 +4166,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -4126,6 +4235,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                            }
                            thread={thread}
                            variant={rowVariant}
@@ -112,7 +1199,7 @@ index cbe663b0..497dee3d 100644
                            lastInGroup={
                              outline?.collapsed === true || outline?.members.at(-1) === thread
                            }
-@@ -4218,6 +4259,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -4218,6 +4328,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                            onUnpin={attemptUnpin}
                            onAcknowledgeWoke={acknowledgeWoke}
                            onFileDropThreads={handleFileDrop}
@@ -120,7 +1207,7 @@ index cbe663b0..497dee3d 100644
                          />
                        );
                      };
-@@ -4240,88 +4282,98 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -4240,88 +4351,98 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                          onFileDropDraft={handleFileDrop}
                        />,
                      ];
@@ -296,7 +1383,7 @@ index cbe663b0..497dee3d 100644
                          );
                          continue;
                        }
-@@ -4342,6 +4394,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -4342,6 +4463,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                group={folder.group}
                                collapsed={folder.collapsed}
                                hiddenThreads={folder.hiddenThreads}
@@ -305,7 +1392,7 @@ index cbe663b0..497dee3d 100644
                                onDragProject={manualProjectOrder ? setDraggedProjectKey : undefined}
                                draggedProject={draggedProject}
                                onDropProject={dropProject}
-@@ -4350,8 +4404,27 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -4350,8 +4473,27 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                onContextMenu={handleProjectFolderContextMenu}
                              />,
                            );
@@ -334,7 +1421,7 @@ index cbe663b0..497dee3d 100644
                            }
                            if (showMore || folder.canShowLess) {
                              items.push(
-@@ -4368,10 +4441,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -4368,10 +4510,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                    }
                                    className={REVEAL_ROW_CLASS_NAME}
                                  >
@@ -351,6 +1438,47 @@ index cbe663b0..497dee3d 100644
                                    {showMore
                                      ? gt`${plural(
                                          { count: folder.hiddenThreads.length },
+diff --git a/apps/web/src/components/ThreadPopoutHost.tsx b/apps/web/src/components/ThreadPopoutHost.tsx
+index 4177fd2f..3dc508a4 100644
+--- a/apps/web/src/components/ThreadPopoutHost.tsx
++++ b/apps/web/src/components/ThreadPopoutHost.tsx
+@@ -37,6 +37,7 @@ import {
+ import type { ChatComposerHandle } from "./chat/ChatComposer";
+ import { registerOpenFavoriteEditorCommand } from "./chat/OpenInPickerShortcut";
+ import { ConfirmDialogHost } from "./ConfirmDialogHost";
++import { ProjectPopoutWindow } from "./ProjectPopoutWindow";
+ import { QuitHoldOverlay } from "./QuitHoldOverlay";
+ import { Button } from "./ui/button";
+ import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "./ui/empty";
+@@ -182,12 +183,26 @@ function ThreadPopoutWindow({ popout }: { readonly popout: ThreadPopout }) {
+   );
+ }
+ 
+-/** Draws each popped-out thread into its window. */
++/** Draws each popped-out thread and project into its window. */
+ export function ThreadPopoutHost() {
+   const popouts = useThreadPopoutStore((state) => state.popouts);
++  const projectPopouts = useThreadPopoutStore((state) => state.projectPopouts);
+   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- closes the native windows when a route without the app shell, such as /connect, unmounts this host
+   useEffect(() => closeAllThreadPopouts, []);
+-  return popouts.map((popout) => <ThreadPopoutWindow key={popout.key} popout={popout} />);
++  return (
++    <>
++      {popouts.map((popout) => (
++        <ThreadPopoutWindow key={popout.key} popout={popout} />
++      ))}
++      {projectPopouts.map((popout) => (
++        <ProjectPopoutWindow
++          key={popout.key}
++          popout={popout}
++          startPopoutWindow={startPopoutWindow}
++        />
++      ))}
++    </>
++  );
+ }
+ 
+ /** What the main window shows for a thread that is open in its own window. */
 diff --git a/apps/web/src/components/chat/SideThreadPane.tsx b/apps/web/src/components/chat/SideThreadPane.tsx
 index 54a8f2a1..82daab05 100644
 --- a/apps/web/src/components/chat/SideThreadPane.tsx
@@ -603,7 +1731,7 @@ index ad171932..35b2e398 100644
    );
  }
 diff --git a/apps/web/src/components/sidebar/SidebarNestedSubagents.tsx b/apps/web/src/components/sidebar/SidebarNestedSubagents.tsx
-index 81ab3cfc..ed5c033c 100644
+index 81ab3cfc..69e66f40 100644
 --- a/apps/web/src/components/sidebar/SidebarNestedSubagents.tsx
 +++ b/apps/web/src/components/sidebar/SidebarNestedSubagents.tsx
 @@ -1,13 +1,17 @@
@@ -625,7 +1753,7 @@ index 81ab3cfc..ed5c033c 100644
  import {
    BotIcon,
    CheckIcon,
-@@ -21,14 +25,23 @@ import {
+@@ -21,15 +25,23 @@ import {
    Undo2Icon,
    UnplugIcon,
  } from "lucide-react";
@@ -642,6 +1770,7 @@ index 81ab3cfc..ed5c033c 100644
  import { cn } from "~/lib/utils";
 -import { selectActiveRightPanelSurface, useRightPanelStore } from "~/rightPanelStore";
 -import { useChildThreadFamily } from "~/state/entities";
+-import { useThreadPopout } from "~/threadPopoutStore";
 +import { readLocalApi } from "~/localApi";
 +import {
 +  selectActiveRightPanelSurface,
@@ -649,10 +1778,10 @@ index 81ab3cfc..ed5c033c 100644
 +  useRightPanelStore,
 +} from "~/rightPanelStore";
 +import { readThreadShell, useChildThreadFamily } from "~/state/entities";
- import { useThreadPopout } from "~/threadPopoutStore";
  import { buildThreadRouteParams } from "~/threadRoutes";
  import { useUiStateStore } from "~/uiStateStore";
-@@ -37,6 +50,9 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+ import { resolveThreadLastVisitedAt } from "../Sidebar.logic";
+@@ -37,6 +49,9 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
  
  /** Settles or un-settles a side chat. Absent while its server cannot. */
  type SetSettled = ((threadRef: ScopedThreadRef, settled: boolean) => void) | undefined;
@@ -662,7 +1791,7 @@ index 81ab3cfc..ed5c033c 100644
  
  // ponytail: fixed cap of 3 subagents, like @nathanclark's design; make it a setting if asked.
  const VISIBLE = 3;
-@@ -65,6 +81,44 @@ export function setAllAgentTreesExpanded(expanded: boolean) {
+@@ -65,6 +80,44 @@ export function setAllAgentTreesExpanded(expanded: boolean) {
    );
  }
  
@@ -707,7 +1836,7 @@ index 81ab3cfc..ed5c033c 100644
  interface ChildNode<T> {
    readonly shell: T;
    readonly children: ReadonlyArray<ChildNode<T>>;
-@@ -136,14 +190,21 @@ function ChildrenToggle(props: {
+@@ -136,14 +189,21 @@ function ChildrenToggle(props: {
    readonly expanded: boolean;
    readonly onToggle: () => void;
    readonly className?: string | undefined;
@@ -730,7 +1859,7 @@ index 81ab3cfc..ed5c033c 100644
        onClick={(event) => {
          // Inside a session row, a click would also open the session.
          event.stopPropagation();
-@@ -151,14 +212,54 @@ function ChildrenToggle(props: {
+@@ -151,14 +211,54 @@ function ChildrenToggle(props: {
        }}
        className={cn(
          "absolute inset-y-0 start-0 z-20 flex w-4 cursor-pointer items-center rounded-md text-icon-muted outline-none hover:bg-sidebar-row-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
@@ -786,7 +1915,7 @@ index 81ab3cfc..ed5c033c 100644
  /** The chevron on a session row. Sessions without side chats or subagents have none. */
  export function SidebarSubagentsToggle({
    threadRef,
-@@ -174,6 +275,7 @@ export function SidebarSubagentsToggle({
+@@ -174,6 +274,7 @@ export function SidebarSubagentsToggle({
    if (nodes.length === 0) return null;
    const threadKey = scopedThreadKey(threadRef);
    const expanded = isOpen(threadKey, nodes);
@@ -794,7 +1923,7 @@ index 81ab3cfc..ed5c033c 100644
    return (
      <ChildrenToggle
        rowId={threadKey}
-@@ -181,6 +283,8 @@ export function SidebarSubagentsToggle({
+@@ -181,6 +282,8 @@ export function SidebarSubagentsToggle({
        expanded={expanded}
        onToggle={() => setExpanded(threadKey, !expanded)}
        className={className}
@@ -803,31 +1932,45 @@ index 81ab3cfc..ed5c033c 100644
      />
    );
  }
-@@ -192,9 +296,11 @@ export function SidebarSubagentsToggle({
+@@ -192,9 +295,19 @@ export function SidebarSubagentsToggle({
  export function SidebarNestedSubagents({
    threadRef,
    onSetSettled,
 +  onDeleteSideChat,
++  activeMainRef,
++  onSelectChild,
  }: {
    readonly threadRef: ScopedThreadRef;
    readonly onSetSettled: SetSettled;
 +  readonly onDeleteSideChat?: DeleteSideChat;
++  /** Optional override for the active main thread when rendered inside a project pop-out window. */
++  readonly activeMainRef?: ScopedThreadRef | null | undefined;
++  /** Optional custom click handler when rendered inside a project pop-out window. */
++  readonly onSelectChild?:
++    | ((childRef: ScopedThreadRef, shell: EnvironmentThreadShell) => void)
++    | undefined;
  }) {
    const { isOpen } = useAgentTrees();
    const nodes = childThreadTree(threadRef.threadId, useChildThreadFamily(threadRef));
-@@ -207,6 +313,7 @@ export function SidebarNestedSubagents({
+@@ -207,6 +320,9 @@ export function SidebarNestedSubagents({
        parentRow={threadKey}
        inSettled={false}
        onSetSettled={onSetSettled}
 +      onDeleteSideChat={onDeleteSideChat}
++      activeMainRef={activeMainRef}
++      onSelectChild={onSelectChild}
      />
    );
  }
-@@ -220,9 +327,17 @@ interface ChildListProps {
+@@ -220,9 +336,23 @@ interface ChildListProps {
    /** The user already opened the settled row above, so nothing here hides again. */
    readonly inSettled: boolean;
    readonly onSetSettled: SetSettled;
 +  readonly onDeleteSideChat?: DeleteSideChat;
++  readonly activeMainRef?: ScopedThreadRef | null | undefined;
++  readonly onSelectChild?:
++    | ((childRef: ScopedThreadRef, shell: EnvironmentThreadShell) => void)
++    | undefined;
  }
  
 -function ChildList({ nodes, ownerKey, parentRow, inSettled, onSetSettled }: ChildListProps) {
@@ -838,11 +1981,13 @@ index 81ab3cfc..ed5c033c 100644
 +  inSettled,
 +  onSetSettled,
 +  onDeleteSideChat,
++  activeMainRef,
++  onSelectChild,
 +}: ChildListProps) {
    const gt = useGT();
    const { isChosen } = useAgentTrees();
    const [settledOpen, setSettledOpen] = useState(false);
-@@ -231,13 +346,14 @@ function ChildList({ nodes, ownerKey, parentRow, inSettled, onSetSettled }: Chil
+@@ -231,13 +361,16 @@ function ChildList({ nodes, ownerKey, parentRow, inSettled, onSetSettled }: Chil
    const sideChats = current.filter((node) => node.shell.lineage.sideChat === true).length;
    const settledRow = `${parentRow}:settled`;
    return (
@@ -855,10 +2000,12 @@ index 81ab3cfc..ed5c033c 100644
          inSettled={inSettled}
          onSetSettled={onSetSettled}
 +        onDeleteSideChat={onDeleteSideChat}
++        activeMainRef={activeMainRef}
++        onSelectChild={onSelectChild}
        />
        {settled.length > 0 ? (
          <li>
-@@ -255,13 +371,14 @@ function ChildList({ nodes, ownerKey, parentRow, inSettled, onSetSettled }: Chil
+@@ -255,13 +388,16 @@ function ChildList({ nodes, ownerKey, parentRow, inSettled, onSetSettled }: Chil
              <span>{gt`${{ count: settled.length }} settled`}</span>
            </button>
            {settledOpen ? (
@@ -871,18 +2018,24 @@ index 81ab3cfc..ed5c033c 100644
                  inSettled
                  onSetSettled={onSetSettled}
 +                onDeleteSideChat={onDeleteSideChat}
++                activeMainRef={activeMainRef}
++                onSelectChild={onSelectChild}
                />
              </ul>
            ) : null}
-@@ -278,6 +395,7 @@ function ChildRows(props: {
+@@ -278,6 +414,11 @@ function ChildRows(props: {
    readonly parentRow: string;
    readonly inSettled: boolean;
    readonly onSetSettled: SetSettled;
 +  readonly onDeleteSideChat?: DeleteSideChat;
++  readonly activeMainRef?: ScopedThreadRef | null | undefined;
++  readonly onSelectChild?:
++    | ((childRef: ScopedThreadRef, shell: EnvironmentThreadShell) => void)
++    | undefined;
  }) {
    const gt = useGT();
    const [extra, setExtra] = useState(0);
-@@ -285,13 +403,19 @@ function ChildRows(props: {
+@@ -285,13 +426,21 @@ function ChildRows(props: {
    const hidden = props.nodes.length - shown.length;
    return (
      <>
@@ -900,24 +2053,31 @@ index 81ab3cfc..ed5c033c 100644
 +          }
            onSetSettled={props.onSetSettled}
 +          onDeleteSideChat={props.onDeleteSideChat}
++          activeMainRef={props.activeMainRef}
++          onSelectChild={props.onSelectChild}
          />
        ))}
        {hidden > 0 ? (
-@@ -311,56 +435,160 @@ function ChildRows(props: {
+@@ -311,56 +460,168 @@ function ChildRows(props: {
    );
  }
  
 -/** Whether the thread is on screen: as the main chat, or in the tab open beside it. */
 -function useIsThreadOnScreen(ref: ScopedThreadRef): boolean {
 +/** Where the thread is on screen: in the main pane, active in the right panel, open as a background tab, or closed. */
-+function useThreadScreenLocation(ref: ScopedThreadRef): ScreenLocation {
++function useThreadScreenLocation(
++  ref: ScopedThreadRef,
++  overrideMainRef?: ScopedThreadRef | null | undefined,
++): ScreenLocation {
    const route = useThreadRouteTarget();
-   const mainRef = route?.kind === "server" ? route.threadRef : null;
-   // A chat in its own window leaves no side conversation in this one.
-   const poppedOut = useThreadPopout(mainRef) !== undefined;
+-  const mainRef = route?.kind === "server" ? route.threadRef : null;
+-  // A chat in its own window leaves no side conversation in this one.
+-  const poppedOut = useThreadPopout(mainRef) !== undefined;
 -  const besideMain = useRightPanelStore((state) => {
 -    const surface = selectActiveRightPanelSurface(state.byThreadKey, mainRef);
 -    return surface?.kind === "thread" && surface.threadId === ref.threadId;
++  const mainRef =
++    overrideMainRef !== undefined ? overrideMainRef : route?.kind === "server" ? route.threadRef : null;
 +  const besideState = useRightPanelStore((state) => {
 +    const active = selectActiveRightPanelSurface(state.byThreadKey, mainRef);
 +    if (active?.kind === "thread" && active.threadId === ref.threadId) return "beside" as const;
@@ -934,7 +2094,7 @@ index 81ab3cfc..ed5c033c 100644
 -  return mainRef.threadId === ref.threadId || (besideMain && !poppedOut);
 +  if (mainRef?.environmentId !== ref.environmentId) return null;
 +  if (mainRef.threadId === ref.threadId) return "main";
-+  return poppedOut ? null : besideState;
++  return besideState;
 +}
 +
 +function ChildRelativeTime({ timestamp }: { readonly timestamp: string | null }) {
@@ -955,6 +2115,8 @@ index 81ab3cfc..ed5c033c 100644
 +  splitBefore,
    onSetSettled,
 +  onDeleteSideChat,
++  activeMainRef,
++  onSelectChild,
  }: {
    readonly node: ChildNode<EnvironmentThreadShell>;
    readonly parentRow: string;
@@ -962,6 +2124,10 @@ index 81ab3cfc..ed5c033c 100644
 +  readonly splitBefore?: boolean | undefined;
    readonly onSetSettled: SetSettled;
 +  readonly onDeleteSideChat?: DeleteSideChat;
++  readonly activeMainRef?: ScopedThreadRef | null | undefined;
++  readonly onSelectChild?:
++    | ((childRef: ScopedThreadRef, shell: EnvironmentThreadShell) => void)
++    | undefined;
  }) {
    const gt = useGT();
 +  const messages = useMessages();
@@ -971,7 +2137,7 @@ index 81ab3cfc..ed5c033c 100644
    const key = scopedThreadKey(ref);
    const rowId = `agent:${key}`;
 -  const onScreen = useIsThreadOnScreen(ref);
-+  const screenLocation = useThreadScreenLocation(ref);
++  const screenLocation = useThreadScreenLocation(ref, activeMainRef);
    const expanded = isOpen(key, children);
    const count = inSettled ? children.length : children.filter((child) => !child.settled).length;
    const sideChat = shell.lineage.sideChat === true;
@@ -1077,7 +2243,7 @@ index 81ab3cfc..ed5c033c 100644
          )}
        >
          {children.length > 0 ? (
-@@ -375,14 +603,17 @@ function ChildRow({
+@@ -375,31 +636,38 @@ function ChildRow({
            type="button"
            data-sidebar-row={rowId}
            data-sidebar-parent={parentRow}
@@ -1098,12 +2264,20 @@ index 81ab3cfc..ed5c033c 100644
 +                  ? "am-beside-bg hover:bg-sidebar-row-hover hover:text-foreground"
 +                  : "hover:bg-sidebar-row-hover hover:text-foreground",
            )}
-           onClick={() =>
+-          onClick={() =>
++          onClick={() => {
++            if (onSelectChild) {
++              onSelectChild(ref, shell);
++              return;
++            }
              void navigate({
-@@ -391,15 +622,15 @@ function ChildRow({
+               to: "/$environmentId/$threadId",
+               // A side chat opens as a tab beside its parent, like everywhere else.
                params: buildThreadRouteParams(resolveThreadOpenRoute(ref, shell.source, false)),
-             })
-           }
+-            })
+-          }
++            });
++          }}
 +          onContextMenu={handleContextMenu}
          >
            <span className="flex size-4 shrink-0 items-center justify-center">{icon}</span>
@@ -1119,15 +2293,17 @@ index 81ab3cfc..ed5c033c 100644
                {status}
              </span>
            ) : (
-@@ -431,6 +662,7 @@ function ChildRow({
+@@ -431,6 +699,9 @@ function ChildRow({
            parentRow={rowId}
            inSettled={inSettled}
            onSetSettled={onSetSettled}
 +          onDeleteSideChat={onDeleteSideChat}
++          activeMainRef={activeMainRef}
++          onSelectChild={onSelectChild}
          />
        ) : null}
      </li>
-@@ -441,9 +673,11 @@ function ChildRow({
+@@ -441,9 +712,11 @@ function ChildRow({
  function ChildStatus({
    shell,
    threadKey,
@@ -1139,7 +2315,7 @@ index 81ab3cfc..ed5c033c 100644
  }) {
    const gt = useGT();
    const localLastVisitedAt = useUiStateStore((state) => state.threadLastVisitedAtById[threadKey]);
-@@ -492,7 +726,9 @@ function ChildStatus({
+@@ -492,7 +765,9 @@ function ChildStatus({
            : [null, "", ""];
      }
    })();
@@ -1357,7 +2533,7 @@ index 17d5a95c..0a5c1cb1 100644
            )}
          >
 diff --git a/apps/web/src/components/sidebar/SidebarThreadRow.tsx b/apps/web/src/components/sidebar/SidebarThreadRow.tsx
-index 05ccd80c..b5fd2d0c 100644
+index 05ccd80c..261c618d 100644
 --- a/apps/web/src/components/sidebar/SidebarThreadRow.tsx
 +++ b/apps/web/src/components/sidebar/SidebarThreadRow.tsx
 @@ -31,7 +31,11 @@ import {
@@ -1848,3 +3024,378 @@ index 318598b5..2fa12adf 100644
 +    opacity: 0.35;
 +  }
 +}
+diff --git a/apps/web/src/lib/sideChatPane.ts b/apps/web/src/lib/sideChatPane.ts
+index 9700044f..a4ccd2b8 100644
+--- a/apps/web/src/lib/sideChatPane.ts
++++ b/apps/web/src/lib/sideChatPane.ts
+@@ -15,7 +15,7 @@ import { getClientSettings } from "../hooks/useSettings";
+ import { linkedThreadRouteParams } from "../linkedThreadSurface";
+ import { isElementOfAnyWindow } from "./ownerWindow";
+ import { openPanelInPlace, rightPanelHostRef, useRightPanelStore } from "../rightPanelStore";
+-import { isThreadPoppedOut } from "../threadPopoutStore";
++import { isThreadPoppedOut, revealThreadPopout } from "../threadPopoutStore";
+ 
+ /** Whether an event started in the side chat pane (`data-side-chat-pane`), which the main chat ignores. */
+ export function isInSideChatPane(target: EventTarget | null): boolean {
+@@ -48,18 +48,20 @@ export function resolveThreadOpenRoute(
+   const parentThreadId = thread?.lineage.sideChat === true ? thread.lineage.parentThreadId : null;
+   if (parentThreadId === null) return threadRef;
+   const parentRef = scopeThreadRef(threadRef.environmentId, parentThreadId);
+-  if (isThreadPoppedOut(parentRef) || (fromPopout && isThreadPoppedOut(threadRef))) {
++  if (fromPopout && isThreadPoppedOut(threadRef)) {
+     return threadRef;
+   }
+-  // The caller goes to the parent itself.
++  // Open the side chat as a tab in its parent's right panel (including when parent is popped out).
+   openPanelInPlace(() => useRightPanelStore.getState().openThread(parentRef, threadRef.threadId));
++  if (isThreadPoppedOut(parentRef)) {
++    revealThreadPopout(parentRef);
++  }
+   return parentRef;
+ }
+ 
+ /**
+  * Whether `panelRef`'s right panel can show `threadRef` as a tab: a thread of the same environment
+- * that is not the one the panel belongs to. A thread pop-out shows one conversation, so its panel
+- * takes none.
++ * that is not the one the panel belongs to.
+  */
+ function canOpenThreadInPanel(
+   threadRef: ScopedThreadRef,
+@@ -67,11 +69,7 @@ function canOpenThreadInPanel(
+ ): panelRef is ScopedThreadRef {
+   if (panelRef === null) return false;
+   const host = rightPanelHostRef(panelRef);
+-  return (
+-    host.environmentId === threadRef.environmentId &&
+-    host.threadId !== threadRef.threadId &&
+-    !isThreadPoppedOut(host)
+-  );
++  return host.environmentId === threadRef.environmentId && host.threadId !== threadRef.threadId;
+ }
+ 
+ /**
+@@ -112,7 +110,7 @@ export function openLinkedThreadRead(input: {
+   const place = resolveSideThreadOpenTarget({
+     preference: getClientSettings().sideThreadOpenTarget,
+     intent: input.intent,
+-    panelAvailable: panelRef !== null && !isThreadPoppedOut(rightPanelHostRef(panelRef)),
++    panelAvailable: panelRef !== null,
+   });
+   if (place === "panel" && panelRef !== null) {
+     useRightPanelStore.getState().openLinkedThread(panelRef, target);
+diff --git a/apps/web/src/threadPopoutActions.ts b/apps/web/src/threadPopoutActions.ts
+index 08ea7b0c..a9830f6c 100644
+--- a/apps/web/src/threadPopoutActions.ts
++++ b/apps/web/src/threadPopoutActions.ts
+@@ -4,7 +4,13 @@ import { type M, msg } from "gt-react";
+ 
+ import { toastManager } from "./components/ui/toast";
+ import { useOwnerWindow } from "./lib/ownerWindow";
+-import { closeThreadPopout, openThreadPopout, useThreadPopoutStore } from "./threadPopoutStore";
++import {
++  closeThreadPopout,
++  openProjectPopout,
++  openThreadPopout,
++  useThreadPopoutStore,
++  type OpenProjectPopoutInput,
++} from "./threadPopoutStore";
+ import { buildThreadRouteParams } from "./threadRoutes";
+ 
+ /** Opens the thread in its own window. A failure leaves the thread where it is and says so. */
+@@ -21,6 +27,20 @@ export function popOutThread(threadRef: ScopedThreadRef, m: M): void {
+   }, reportFailure);
+ }
+ 
++/** Opens a project workspace in its own window. */
++export function popOutProject(input: OpenProjectPopoutInput, m: M): void {
++  const reportFailure = (error?: unknown) => {
++    toastManager.add({
++      type: "error",
++      title: m(msg("Could not open the thread window")),
++      ...(error instanceof Error ? { description: error.message } : {}),
++    });
++  };
++  void openProjectPopout(input, () => import("./components/threadPopoutChat")).then((opened) => {
++    if (!opened) reportFailure();
++  }, reportFailure);
++}
++
+ /**
+  * For the chat a thread pop-out shows: closes the window and shows its thread in the main window,
+  * which comes to the front. Null in the main window, which has nowhere to return to.
+diff --git a/apps/web/src/threadPopoutStore.ts b/apps/web/src/threadPopoutStore.ts
+index d99bf020..35e39a50 100644
+--- a/apps/web/src/threadPopoutStore.ts
++++ b/apps/web/src/threadPopoutStore.ts
+@@ -1,6 +1,6 @@
+ import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+ import type { AssistantCitation } from "@t3tools/contracts/assistantCitations";
+-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
++import type { ScopedProjectRef, ScopedThreadRef } from "@t3tools/contracts/environment";
+ import { isMacPlatform } from "@t3tools/shared/keybindings";
+ import { create } from "zustand";
+ 
+@@ -23,6 +23,37 @@ export interface ThreadPopout {
+   readonly stopMirroringStyles: () => void;
+ }
+ 
++export interface ProjectPopout {
++  readonly key: string;
++  /** The window's name, which is how the desktop app finds it. */
++  readonly name: string;
++  readonly projectKey: string;
++  readonly displayName: string;
++  readonly defaultProjectRef: ScopedProjectRef;
++  readonly memberProjectRefs: ReadonlyArray<ScopedProjectRef>;
++  readonly initialThreadRef: ScopedThreadRef | null;
++  /** The thread currently shown in this project window, for toast scoping. */
++  readonly threadRef: ScopedThreadRef | null;
++  readonly window: Window;
++  /** Where React draws the project workspace. */
++  readonly chat: HTMLElement;
++  /** Where menus, popovers, tooltips and dialogs mount. */
++  readonly popups: HTMLElement;
++  /** The chat, which `openProjectPopout` loads before it lists the window. */
++  readonly ChatView: typeof import("./components/ChatView").default;
++  readonly stopMirroringStyles: () => void;
++}
++
++export type AnyPopout = ThreadPopout | ProjectPopout;
++
++export interface OpenProjectPopoutInput {
++  readonly projectKey: string;
++  readonly displayName: string;
++  readonly defaultProjectRef: ScopedProjectRef;
++  readonly memberProjectRefs: ReadonlyArray<ScopedProjectRef>;
++  readonly initialThreadRef?: ScopedThreadRef | null | undefined;
++}
++
+ /**
+  * Threads shown in their own window. The window is an empty document this page draws into, so a
+  * pop-out shares this page's connections, drafts and thread state instead of starting a client.
+@@ -32,14 +63,28 @@ export interface ThreadPopout {
+  */
+ export const useThreadPopoutStore = create<{
+   readonly popouts: ReadonlyArray<ThreadPopout>;
++  readonly projectPopouts: ReadonlyArray<ProjectPopout>;
+   /**
+    * The quote each pop-out last went to, by thread key. The main window keeps a quote in its URL;
+    * a pop-out must leave that URL alone.
+    */
+   readonly citations: Readonly<Record<string, ThreadPopoutCitation>>;
+-  /** The pop-out the user last worked in, by thread key; null when that is the main window. */
++  /** The pop-out the user last worked in, by key; null when that is the main window. */
+   readonly workingKey: string | null;
+-}>(() => ({ popouts: [], citations: {}, workingKey: null }));
++}>(() => ({ popouts: [], projectPopouts: [], citations: {}, workingKey: null }));
++
++export function hasPopoutWindow(
++  state: {
++    readonly popouts: ReadonlyArray<ThreadPopout>;
++    readonly projectPopouts: ReadonlyArray<ProjectPopout>;
++  },
++  entry: AnyPopout,
++): boolean {
++  return (
++    state.popouts.includes(entry as ThreadPopout) ||
++    state.projectPopouts.includes(entry as ProjectPopout)
++  );
++}
+ 
+ export interface ThreadPopoutCitation {
+   readonly citation: AssistantCitation;
+@@ -53,23 +98,49 @@ export const threadPopoutsSupported = isElectron;
+ // moment. A fresh name for each pop-out always makes a new window.
+ let openedPopouts = 0;
+ 
++function projectPopoutKey(projectKey: string): string {
++  return `project:${projectKey}`;
++}
++
+ function findThreadPopout(threadRef: ScopedThreadRef): ThreadPopout | undefined {
+   const key = scopedThreadKey(threadRef);
+   return useThreadPopoutStore.getState().popouts.find((popout) => popout.key === key);
+ }
+ 
++function findProjectPopout(projectKey: string): ProjectPopout | undefined {
++  const key = projectPopoutKey(projectKey);
++  return useThreadPopoutStore.getState().projectPopouts.find((popout) => popout.key === key);
++}
++
+ export function useThreadPopout(threadRef: ScopedThreadRef | null): ThreadPopout | undefined {
+   const key = threadRef === null ? null : scopedThreadKey(threadRef);
+   return useThreadPopoutStore((state) => state.popouts.find((popout) => popout.key === key));
+ }
+ 
++export function useProjectPopout(projectKey: string | null): ProjectPopout | undefined {
++  const key = projectKey === null ? null : projectPopoutKey(projectKey);
++  return useThreadPopoutStore((state) => state.projectPopouts.find((popout) => popout.key === key));
++}
++
++export function isProjectPoppedOut(projectKey: string): boolean {
++  return findProjectPopout(projectKey) !== undefined;
++}
++
++export function revealProjectPopout(projectKey: string): boolean {
++  const popout = findProjectPopout(projectKey);
++  if (popout) void window.desktopBridge?.revealThreadPopout(popout.name);
++  return popout !== undefined;
++}
++
+ /**
+  * The pop-out the user is working in, if it is not the main window. The app's dialogs and toasts
+  * are hosted once, in the main window's tree; they draw in this window so the user sees them.
+  */
+-export function useWorkingThreadPopout(): ThreadPopout | undefined {
+-  return useThreadPopoutStore((state) =>
+-    state.popouts.find((popout) => popout.key === state.workingKey),
++export function useWorkingThreadPopout(): AnyPopout | undefined {
++  return useThreadPopoutStore(
++    (state) =>
++      state.popouts.find((popout) => popout.key === state.workingKey) ??
++      state.projectPopouts.find((popout) => popout.key === state.workingKey),
+   );
+ }
+ 
+@@ -105,10 +176,12 @@ export function showThreadPopoutCitation(
+ }
+ 
+ /** The pop-out that has the keyboard, if one does. */
+-export function focusedThreadPopout(): ThreadPopout | undefined {
+-  return useThreadPopoutStore
+-    .getState()
+-    .popouts.find((popout) => popout.window.document.hasFocus());
++export function focusedThreadPopout(): AnyPopout | undefined {
++  const state = useThreadPopoutStore.getState();
++  return (
++    state.popouts.find((popout) => popout.window.document.hasFocus()) ??
++    state.projectPopouts.find((popout) => popout.window.document.hasFocus())
++  );
+ }
+ 
+ /**
+@@ -343,10 +416,122 @@ export async function openThreadPopout(
+   }
+ }
+ 
++/**
++ * Opens a project-scoped pop-out window, or raises the one it already has.
++ */
++export async function openProjectPopout(
++  input: OpenProjectPopoutInput,
++  loadChat: () => Promise<typeof import("./components/threadPopoutChat")>,
++): Promise<boolean> {
++  if (revealProjectPopout(input.projectKey)) return true;
++  const key = projectPopoutKey(input.projectKey);
++  if (opening.has(key)) return true;
++  opening.add(key);
++  let cancelled = false;
++  let pending: { readonly window: Window; readonly stopMirroringStyles: () => void } | null = null;
++  const cancel = () => {
++    cancelled = true;
++    pending?.window.close();
++  };
++  cancelPendingOpens.add(cancel);
++  try {
++    openedPopouts += 1;
++    const name = `t3-thread-popout:${openedPopouts}`;
++    await window.desktopBridge?.allowThreadPopout(name);
++    if (cancelled) return true;
++    const child = window.open("about:blank", name, "popup");
++    if (child === null) return false;
++    makeNodesWithThisDocument(child.document);
++    trackPenPresses(child.document);
++    const stopMirroringDocument = mirrorDocumentStyles(child.document);
++    const stopTrackingWindowButtons = trackWindowButtons(child.document, name);
++    const stopMirroringStyles = () => {
++      stopMirroringDocument();
++      stopTrackingWindowButtons();
++    };
++    pending = { window: child, stopMirroringStyles };
++    const closed = new Promise<"closed">((resolve) => {
++      child.addEventListener("pagehide", () => resolve("closed"), { once: true });
++    });
++    const ready = await Promise.race([
++      Promise.all([loadChat(), stylesLoaded(child.document)]),
++      closed,
++    ]);
++    if (ready === "closed" || cancelled || child.closed) return true;
++    ready[0].ensurePierreIconSprite(child.document);
++    const popout: ProjectPopout = {
++      key,
++      name,
++      projectKey: input.projectKey,
++      displayName: input.displayName,
++      defaultProjectRef: input.defaultProjectRef,
++      memberProjectRefs: input.memberProjectRefs,
++      initialThreadRef: input.initialThreadRef ?? null,
++      threadRef: input.initialThreadRef ?? null,
++      window: child,
++      chat: createPopoutContainer(child.document),
++      popups: createPopoutContainer(child.document),
++      ChatView: ready[0].ChatView,
++      stopMirroringStyles,
++    };
++    child.addEventListener("pagehide", () => closeProjectPopout(input.projectKey));
++    watchMainWindowFocus();
++    child.addEventListener("focus", () => useThreadPopoutStore.setState({ workingKey: key }));
++    useThreadPopoutStore.setState((state) => ({
++      projectPopouts: [...state.projectPopouts, popout],
++      workingKey: child.document.hasFocus() ? key : state.workingKey,
++    }));
++    pending = null;
++    return true;
++  } finally {
++    pending?.stopMirroringStyles();
++    pending?.window.close();
++    opening.delete(key);
++    cancelPendingOpens.delete(cancel);
++  }
++}
++
+ /** Closes every pop-out. Nothing draws into them once the part of the app that does is gone. */
+ export function closeAllThreadPopouts(): void {
+   for (const cancel of cancelPendingOpens) cancel();
+-  for (const popout of useThreadPopoutStore.getState().popouts) closeThreadPopout(popout.threadRef);
++  const state = useThreadPopoutStore.getState();
++  for (const popout of state.popouts) closeThreadPopout(popout.threadRef);
++  for (const popout of state.projectPopouts) closeProjectPopout(popout.projectKey);
++}
++
++/** Updates the active thread shown in a project pop-out window (used by toast scoping). */
++export function setProjectPopoutActiveThread(
++  projectKey: string,
++  threadRef: ScopedThreadRef | null,
++): void {
++  const key = projectPopoutKey(projectKey);
++  useThreadPopoutStore.setState((state) => {
++    const current = state.projectPopouts.find((entry) => entry.key === key);
++    if (!current) return state;
++    if (
++      current.threadRef?.environmentId === threadRef?.environmentId &&
++      current.threadRef?.threadId === threadRef?.threadId
++    ) {
++      return state;
++    }
++    return {
++      projectPopouts: state.projectPopouts.map((entry) =>
++        entry.key === key ? { ...entry, threadRef } : entry,
++      ),
++    };
++  });
++}
++
++/** Closes a project's pop-out window. */
++export function closeProjectPopout(projectKey: string): void {
++  const popout = findProjectPopout(projectKey);
++  if (!popout) return;
++  useThreadPopoutStore.setState((state) => ({
++    projectPopouts: state.projectPopouts.filter((entry) => entry !== popout),
++    workingKey: state.workingKey === popout.key ? null : state.workingKey,
++  }));
++  popout.stopMirroringStyles();
++  popout.window.close();
+ }
+ 
+ /** Closes the thread's window, which returns the thread to the main window. */
