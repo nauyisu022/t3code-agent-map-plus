@@ -1,3 +1,107 @@
+diff --git a/apps/web/src/browser/BrowserSurfaceSlot.tsx b/apps/web/src/browser/BrowserSurfaceSlot.tsx
+index 072fe6f6..b0ebdd7c 100644
+--- a/apps/web/src/browser/BrowserSurfaceSlot.tsx
++++ b/apps/web/src/browser/BrowserSurfaceSlot.tsx
+@@ -1,11 +1,17 @@
+-import { T } from "gt-react";
++import { useRouter } from "@tanstack/react-router";
++import { T, useGT } from "gt-react";
++import { PictureInPicture2Icon } from "lucide-react";
+ import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+ import { createPortal } from "react-dom";
+ 
++import { previewBridge } from "../components/preview/previewBridge";
+ import { Button } from "../components/ui/button";
+ import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "../components/ui/empty";
++import { toastManager } from "../components/ui/toast";
+ import { useOwnerWindow } from "../lib/ownerWindow";
+ import { useReturnToMainWindow } from "../threadPopoutActions";
++import { useThreadPopoutStore } from "../threadPopoutStore";
++import { buildThreadRouteParams } from "../threadRoutes";
+ 
+ import { connectBrowserSurfaceFocus } from "./browserSurfaceFocus";
+ import {
+@@ -36,12 +42,61 @@ export function BrowserSurfaceSlot(props: BrowserSurfaceSlotProps) {
+   return useOwnerWindow() === window ? (
+     <MainWindowBrowserSurfaceSlot {...props} />
+   ) : (
+-    <BrowserInMainWindow className={props.className} />
++    <BrowserInMainWindow tabId={props.tabId} className={props.className} />
+   );
+ }
+ 
+-function BrowserInMainWindow({ className }: { readonly className?: string | undefined }) {
++function BrowserInMainWindow({
++  tabId,
++  className,
++}: {
++  readonly tabId: string;
++  readonly className?: string | undefined;
++}) {
++  const gt = useGT();
++  const isZh = gt`Copy path` === "复制路径";
++  const view = useOwnerWindow();
++  const router = useRouter();
+   const returnToMainWindow = useReturnToMainWindow();
++  const projectPopoutThreadRef = useThreadPopoutStore(
++    (state) => state.projectPopouts.find((popout) => popout.window === view)?.threadRef ?? null,
++  );
++  const [poppingBrowser, setPoppingBrowser] = useState(false);
++
++  const handleOpenInMainWindow = () => {
++    if (returnToMainWindow) {
++      returnToMainWindow();
++      return;
++    }
++    void window.desktopBridge?.revealWindow();
++    if (projectPopoutThreadRef) {
++      // Bypass the project pop-out's router wrapper so the main window navigates directly.
++      const baseRouter = (Object.getPrototypeOf(router) as typeof router | null) ?? router;
++      void baseRouter.navigate({
++        to: "/$environmentId/$threadId",
++        params: buildThreadRouteParams(projectPopoutThreadRef),
++      });
++    }
++  };
++
++  const handlePopOutBrowser = () => {
++    if (!previewBridge) return;
++    setPoppingBrowser(true);
++    void previewBridge.pictureInPicture.open(tabId).then(
++      () => {
++        setPoppingBrowser(false);
++      },
++      (error: unknown) => {
++        setPoppingBrowser(false);
++        toastManager.add({
++          type: "error",
++          title: isZh ? "无法弹出独立浏览器窗口" : "Unable to pop out browser window",
++          ...(error instanceof Error ? { description: error.message } : {}),
++        });
++      },
++    );
++  };
++
+   return (
+     <Empty className={className}>
+       <EmptyHeader>
+@@ -49,8 +104,14 @@ function BrowserInMainWindow({ className }: { readonly className?: string | unde
+           <T>This browser tab is in the main window</T>
+         </EmptyTitle>
+       </EmptyHeader>
+-      <EmptyContent>
+-        <Button size="sm" variant="outline" onClick={() => returnToMainWindow?.()}>
++      <EmptyContent className="flex-row flex-wrap justify-center gap-2">
++        {previewBridge ? (
++          <Button size="sm" disabled={poppingBrowser} onClick={handlePopOutBrowser}>
++            <PictureInPicture2Icon className="size-3.5" />
++            {isZh ? "弹出独立浏览器窗口" : "Pop out browser window"}
++          </Button>
++        ) : null}
++        <Button size="sm" variant="outline" onClick={handleOpenInMainWindow}>
+           <T>Return to main window to view browser</T>
+         </Button>
+       </EmptyContent>
 diff --git a/apps/web/src/components/ChatView.tsx b/apps/web/src/components/ChatView.tsx
 index 109a2f6e..aa281785 100644
 --- a/apps/web/src/components/ChatView.tsx
