@@ -1669,7 +1669,7 @@ index 74b453b9..d85f4bec 100644
  
  /** What the main window shows for a thread that is open in its own window. */
 diff --git a/apps/web/src/components/chat/SideThreadPane.tsx b/apps/web/src/components/chat/SideThreadPane.tsx
-index 4868c8c9..80faf145 100644
+index 4868c8c9..9e96fcd1 100644
 --- a/apps/web/src/components/chat/SideThreadPane.tsx
 +++ b/apps/web/src/components/chat/SideThreadPane.tsx
 @@ -16,17 +16,32 @@ import {
@@ -1706,15 +1706,18 @@ index 4868c8c9..80faf145 100644
  import type { SideChatParentPanel } from "../../lib/sideChatPane";
  import { readLocalApi } from "../../localApi";
  import {
-@@ -36,6 +51,7 @@ import {
+@@ -36,6 +51,10 @@ import {
    useRightPanelStore,
  } from "../../rightPanelStore";
  import { useQuietThreadProjection, useQuietThreadShell } from "../../state/entities";
-+import { ThreadCheckoutBadge } from "../sidebar/SidebarNestedSubagents";
++import {
++  isScratchWorktreePath,
++  ThreadCheckoutBadge,
++} from "../sidebar/SidebarNestedSubagents";
  import { providersIgnoringCheckedAtAtom } from "../../state/server";
  import { orchestrationEnvironment } from "../../state/orchestration";
  import { useEnvironmentScope } from "../../state/session";
-@@ -52,7 +68,9 @@ import { textDirection } from "../../textDirection";
+@@ -52,7 +71,9 @@ import { textDirection } from "../../textDirection";
  import ChatView from "../ChatView";
  import { PoppedOutThreadState } from "../ThreadPopoutHost";
  import { Button } from "../ui/button";
@@ -1724,7 +1727,7 @@ index 4868c8c9..80faf145 100644
  import { toastManager } from "../ui/toast";
  import { AgentElapsed } from "./AgentElapsed";
  import { BackgroundThreadContext } from "./backgroundThread";
-@@ -218,6 +236,7 @@ export default function SideThreadPane(props: {
+@@ -218,6 +239,7 @@ export default function SideThreadPane(props: {
      orchestrationEnvironment.stopWorkflow.permissionAtom(parentRef.environmentId),
    );
    const deleteThread = useAtomCommand(threadEnvironment.delete, { reportFailure: false });
@@ -1732,11 +1735,11 @@ index 4868c8c9..80faf145 100644
    const interruptTurn = useAtomCommand(threadEnvironment.interruptTurn, { reportFailure: false });
    const stopWorkflowCommand = useAtomCommand(orchestrationEnvironment.stopWorkflow, {
      reportFailure: false,
-@@ -378,6 +397,36 @@ export default function SideThreadPane(props: {
+@@ -378,6 +400,36 @@ export default function SideThreadPane(props: {
            <h2 className="min-w-0 flex-1 truncate text-xs font-medium" dir={textDirection(title)}>
              {title}
            </h2>
-+          {shell?.worktreePath?.trim() ? (
++          {shell?.worktreePath?.trim() && !isScratchWorktreePath(shell.worktreePath) ? (
 +            <SharedTooltipTrigger
 +              render={
 +                <span
@@ -1769,7 +1772,7 @@ index 4868c8c9..80faf145 100644
            <SharedTooltipTrigger
              render={
                <Button
-@@ -396,15 +445,79 @@ export default function SideThreadPane(props: {
+@@ -396,15 +448,79 @@ export default function SideThreadPane(props: {
              }
              side="bottom"
            />
@@ -1858,7 +1861,7 @@ index 4868c8c9..80faf145 100644
            <Button
              variant="ghost"
              size="icon-xs"
-@@ -429,6 +542,12 @@ export default function SideThreadPane(props: {
+@@ -429,6 +545,12 @@ export default function SideThreadPane(props: {
            }
            trailing={
              <>
@@ -1872,10 +1875,10 @@ index 4868c8c9..80faf145 100644
                  <span className="flex shrink-0 items-center gap-1 text-2xs tabular-nums text-muted-foreground">
                    <span
 diff --git a/apps/web/src/components/sidebar/SidebarChrome.tsx b/apps/web/src/components/sidebar/SidebarChrome.tsx
-index ad171932..0ec9ba2d 100644
+index ad171932..72808860 100644
 --- a/apps/web/src/components/sidebar/SidebarChrome.tsx
 +++ b/apps/web/src/components/sidebar/SidebarChrome.tsx
-@@ -1,28 +1,65 @@
+@@ -1,28 +1,75 @@
  import {
 +  AppWindowIcon,
    ArrowLeftIcon,
@@ -1883,6 +1886,7 @@ index ad171932..0ec9ba2d 100644
 +  BookmarkCheckIcon,
 +  BookmarkIcon,
    ChartNoAxesColumnIcon,
++  ChevronDownIcon,
 +  RotateCcwIcon,
 +  MinusIcon,
 +  PlusIcon,
@@ -1892,14 +1896,21 @@ index ad171932..0ec9ba2d 100644
 +  XIcon,
  } from "lucide-react";
 -import type { ReactNode } from "react";
-+import { memo, type ReactNode, useState } from "react";
- import { T, useGT } from "gt-react";
+-import { T, useGT } from "gt-react";
 -import { memo } from "react";
++import { memo, type ReactNode, useMemo, useState, useSyncExternalStore } from "react";
++import { T, useGT, useMessages } from "gt-react";
  import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
  
  import { useAtomValue } from "@effect/atom-react";
++import { secondTick, toServerClock } from "@t3tools/client-runtime/clock";
 +import { scopeThreadRef } from "@t3tools/client-runtime/environment";
++import {
++  formatWorkingDurationLabel,
++  workingDurationShownMs,
++} from "@t3tools/client-runtime/state/models";
 +import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
++import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
  import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
  import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
 +import { useThreadRouteTarget } from "../../hooks/useThreadRouteTarget";
@@ -1911,7 +1922,10 @@ index ad171932..0ec9ba2d 100644
    useCanNavigateHistory,
    type HistoryDirection,
  } from "../../navigationHistory";
-+import { useThreadShells } from "../../state/entities";
++import { useProjects, useThreadShells } from "../../state/entities";
++import { useOwnerWindow } from "~/lib/ownerWindow";
++import { visibleClock } from "~/lib/visibleClock";
++import { resolveWorkingStartedAt } from "../Sidebar.logic";
  import { hasMcpFailuresAtom } from "../../state/presentation";
  import { primaryServerKeybindingsAtom } from "../../state/server";
  import { useWrappedUnopened } from "../../state/wrappedNotice";
@@ -1943,7 +1957,7 @@ index ad171932..0ec9ba2d 100644
  import { cn } from "../../lib/utils";
  import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
  import { T3Wordmark } from "../T3Wordmark";
-@@ -34,6 +71,20 @@ import {
+@@ -34,6 +81,20 @@ import {
  } from "../SidebarStageBackdrop";
  import { Badge } from "../ui/badge";
  import { Button } from "../ui/button";
@@ -1964,7 +1978,7 @@ index ad171932..0ec9ba2d 100644
  import {
    SidebarFooter,
    SidebarMenu,
-@@ -56,8 +107,10 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+@@ -56,8 +117,10 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
  
  export const SidebarChromeHeader = memo(function SidebarChromeHeader({
    isElectron,
@@ -1975,7 +1989,7 @@ index ad171932..0ec9ba2d 100644
  }) {
    const stageLabel = useEnvironmentStageLabel();
    const environmentIdentificationMode = useEnvironmentIdentificationMode();
-@@ -87,16 +140,28 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
+@@ -87,16 +150,28 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
          />
        </div>
        <div className="relative z-10 flex h-8 min-w-0 flex-1 flex-wrap content-start items-center gap-x-2 overflow-hidden py-0.5">
@@ -2008,23 +2022,66 @@ index ad171932..0ec9ba2d 100644
            <div className="ml-1 flex h-7 items-center">
              <Badge data-environment-identification="pill" size="sm" variant="secondary">
                {pillLabel}
-@@ -108,6 +173,424 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
+@@ -108,6 +183,488 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
    );
  });
  
++function FocusTrayElapsed({
++  environmentId,
++  startedAt,
++}: {
++  environmentId: EnvironmentId;
++  startedAt: string | null;
++}) {
++  const startedMs = startedAt !== null ? Date.parse(startedAt) : Number.NaN;
++  const messages = useMessages();
++  const clock = visibleClock(secondTick, useOwnerWindow());
++  const readShownMs = () =>
++    Number.isNaN(startedMs)
++      ? 0
++      : workingDurationShownMs(toServerClock(environmentId, secondTick.getSnapshot()) - startedMs);
++  const shownMs = useSyncExternalStore(clock.subscribe, readShownMs, readShownMs);
++  if (Number.isNaN(startedMs)) return null;
++  return (
++    <span className="shrink-0 font-mono text-[0.6875rem] tabular-nums text-info-foreground">
++      {formatWorkingDurationLabel(shownMs, messages)}
++    </span>
++  );
++}
++
++/**
++ * Dynamic active-task focus tray (Scheme 2). Renders directly below the search bar only when
++ * threads are running or need attention, and collapses cleanly to 0px while idle.
++ */
 +export function SidebarStatusStrip({
-+  totalCount,
++  totalCount: _totalCount,
 +  memberProjectKeys,
-+  popoutWorkspace,
++  popoutWorkspace: _popoutWorkspace,
 +}: {
 +  totalCount: number;
 +  memberProjectKeys?: ReadonlySet<string> | undefined;
 +  popoutWorkspace?: ProjectPopout | undefined;
 +}) {
 +  const gt = useGT();
++  const isZh = gt`Copy path` === "复制路径";
 +  const navigate = useNavigate();
 +  const route = useThreadRouteTarget();
 +  const shells = useThreadShells();
++  const projects = useProjects();
++  const [collapsed, setCollapsed] = useState(false);
++
++  const projectLabelByKey = useMemo(() => {
++    const map = new Map<string, string>();
++    const noProjectLabel = gt`No project`;
++    for (const project of projects) {
++      map.set(
++        `${project.environmentId}:${project.id}`,
++        project.isScratch ? noProjectLabel : project.title,
++      );
++    }
++    return map;
++  }, [projects, gt]);
++
 +  const running: Array<(typeof shells)[number]> = [];
 +  const needsYou: Array<(typeof shells)[number]> = [];
 +  for (const shell of shells) {
@@ -2047,94 +2104,115 @@ index ad171932..0ec9ba2d 100644
 +      needsYou.push(shell);
 +    }
 +  }
++
++  const totalActive = needsYou.length + running.length;
++  if (totalActive === 0) return null;
++
 +  const currentId = route?.kind === "server" ? route.threadRef.threadId : null;
-+  const jumpToNext = (list: ReadonlyArray<(typeof shells)[number]>) => {
-+    if (list.length === 0) return;
-+    const currentIdx = currentId ? list.findIndex((t) => t.id === currentId) : -1;
-+    const next = list[(currentIdx + 1) % list.length]!;
-+    const ref = scopeThreadRef(next.environmentId, next.id);
++  const openShell = (shell: (typeof shells)[number]) => {
++    const ref = scopeThreadRef(shell.environmentId, shell.id);
 +    void navigate({
 +      to: "/$environmentId/$threadId",
-+      params: buildThreadRouteParams(resolveThreadOpenRoute(ref, next.source, false)),
++      params: buildThreadRouteParams(resolveThreadOpenRoute(ref, shell.source, false)),
 +    });
 +  };
-+  const workingLabel = gt({ context: "thread status" })`Working`;
-+  const needsYouLabel = gt`Needs you`;
-+  const totalLabel = gt`Threads`;
-+  const renderListTooltip = (heading: string, list: ReadonlyArray<(typeof shells)[number]>) =>
-+    list.length === 0 ? (
-+      <span>{heading}</span>
-+    ) : (
-+      <span className="flex max-w-60 flex-col gap-1">
-+        <span className="font-medium">{heading}</span>
-+        {list.slice(0, 6).map((shell) => (
-+          <span key={`${shell.environmentId}:${shell.id}`} className="truncate opacity-80">
-+            {shell.title}
-+          </span>
-+        ))}
-+        {list.length > 6 ? <span className="opacity-65">+{list.length - 6}</span> : null}
-+      </span>
-+    );
 +
-+  const hasActivity = running.length > 0 || needsYou.length > 0;
++  const needsYouLabel = gt`Needs you`;
++  const headingLabel = isZh ? `活跃任务 · ${totalActive}` : `Active · ${totalActive}`;
 +
 +  return (
-+    <div className="am-status-strip mt-1 flex min-h-6 items-center gap-1.5 px-1.5 text-xs tabular-nums">
-+      {running.length > 0 ? (
-+        <SharedTooltipTrigger
-+          render={
-+            <button
-+              type="button"
-+              onClick={() => jumpToNext(running)}
-+              aria-label={`${workingLabel}: ${running.length}`}
-+              className="am-running-pill-active inline-flex h-5.5 cursor-pointer items-center gap-1.5 rounded-full px-2 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring"
-+            />
-+          }
-+          label={renderListTooltip(`${workingLabel}: ${running.length}`, running)}
-+          side="bottom"
-+        >
-+          <span
-+            aria-hidden
-+            className="size-1.5 shrink-0 rounded-full bg-info-foreground am-pulse-dot"
-+          />
-+          <span>
-+            {workingLabel} {running.length}
-+          </span>
-+        </SharedTooltipTrigger>
-+      ) : null}
-+      {needsYou.length > 0 ? (
-+        <SharedTooltipTrigger
-+          render={
-+            <button
-+              type="button"
-+              onClick={() => jumpToNext(needsYou)}
-+              aria-label={`${needsYouLabel}: ${needsYou.length}`}
-+              className="am-running-pill-needs inline-flex h-5.5 cursor-pointer items-center gap-1.5 rounded-full px-2 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring"
-+            />
-+          }
-+          label={renderListTooltip(`${needsYouLabel}: ${needsYou.length}`, needsYou)}
-+          side="bottom"
-+        >
-+          <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-warning-foreground" />
-+          <span>
-+            {needsYouLabel} {needsYou.length}
-+          </span>
-+        </SharedTooltipTrigger>
-+      ) : null}
-+      {!hasActivity ? (
-+        <span className="px-0.5 text-xs text-sidebar-muted-foreground">
-+          {totalLabel} {totalCount}
++    <div className="am-focus-tray mt-1.5 flex flex-col gap-0.5 rounded-lg p-1.5 text-xs">
++      <button
++        type="button"
++        aria-expanded={!collapsed}
++        onClick={() => setCollapsed((prev) => !prev)}
++        className="flex h-5 w-full cursor-pointer items-center gap-1.5 rounded px-1 text-left outline-none hover:bg-sidebar-row-hover/60 focus-visible:ring-2 focus-visible:ring-ring"
++      >
++        <span
++          aria-hidden
++          className={cn(
++            "size-1.5 shrink-0 rounded-full",
++            needsYou.length > 0 ? "bg-warning-foreground" : "bg-info-foreground am-pulse-dot",
++          )}
++        />
++        <span className="text-[0.6875rem] font-semibold tracking-[0.01em] text-info-foreground tabular-nums">
++          {headingLabel}
 +        </span>
++        {needsYou.length > 0 ? (
++          <span className="text-[0.6875rem] font-medium text-warning-foreground tabular-nums">
++            · {needsYouLabel} {needsYou.length}
++          </span>
++        ) : null}
++        <ChevronDownIcon
++          aria-hidden
++          className={cn(
++            "ml-auto size-3 shrink-0 text-sidebar-muted-foreground transition-transform",
++            collapsed && "-rotate-90",
++          )}
++        />
++      </button>
++
++      {!collapsed ? (
++        <div className="flex max-h-36 flex-col gap-0.5 overflow-y-auto pt-0.5">
++          {needsYou.map((shell) => {
++            const key = `${shell.environmentId}:${shell.id}`;
++            const projectName = projectLabelByKey.get(`${shell.environmentId}:${shell.projectId}`);
++            const isActive = currentId === shell.id;
++            return (
++              <button
++                key={key}
++                type="button"
++                onClick={() => openShell(shell)}
++                className={cn(
++                  "am-focus-tray-item flex h-6.5 w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-1.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
++                  isActive && "am-focus-tray-item-active",
++                )}
++              >
++                <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-warning-foreground" />
++                {projectName ? (
++                  <span className="am-focus-tray-proj max-w-16 shrink-0 truncate rounded px-1 py-0.5 text-[0.625rem] leading-none font-medium text-sidebar-muted-foreground">
++                    {projectName}
++                  </span>
++                ) : null}
++                <span className="min-w-0 flex-1 truncate text-xs font-medium text-sidebar-foreground">
++                  {shell.title}
++                </span>
++                <span className="shrink-0 text-[0.6875rem] font-medium text-warning-foreground">
++                  {needsYouLabel}
++                </span>
++              </button>
++            );
++          })}
++          {running.map((shell) => {
++            const key = `${shell.environmentId}:${shell.id}`;
++            const projectName = projectLabelByKey.get(`${shell.environmentId}:${shell.projectId}`);
++            const isActive = currentId === shell.id;
++            const startedAt = resolveWorkingStartedAt(shell);
++            return (
++              <button
++                key={key}
++                type="button"
++                onClick={() => openShell(shell)}
++                className={cn(
++                  "am-focus-tray-item flex h-6.5 w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-1.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
++                  isActive && "am-focus-tray-item-active",
++                )}
++              >
++                <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-info-foreground" />
++                {projectName ? (
++                  <span className="am-focus-tray-proj max-w-16 shrink-0 truncate rounded px-1 py-0.5 text-[0.625rem] leading-none font-medium text-sidebar-muted-foreground">
++                    {projectName}
++                  </span>
++                ) : null}
++                <span className="min-w-0 flex-1 truncate text-xs font-medium text-sidebar-foreground">
++                  {shell.title}
++                </span>
++                <FocusTrayElapsed environmentId={shell.environmentId} startedAt={startedAt} />
++              </button>
++            );
++          })}
++        </div>
 +      ) : null}
-+      <span className="ml-auto flex items-center gap-1.5 text-xs text-sidebar-muted-foreground">
-+        {memberProjectKeys === undefined && threadPopoutsSupported ? (
-+          <WorkspacePopoutsMenu isZh={gt`Copy path` === "复制路径"} />
-+        ) : null}
-+        {hasActivity ? (
-+          <span title={`${totalLabel} ${totalCount}`}>{totalCount}</span>
-+        ) : null}
-+      </span>
-+      {!popoutWorkspace && threadPopoutsSupported ? <MainZoomBadge /> : null}
 +    </div>
 +  );
 +}
@@ -2149,7 +2227,7 @@ index ad171932..0ec9ba2d 100644
 +  return (
 +    <Menu>
 +      <SharedTooltipTrigger
-+        side="bottom"
++        side="top"
 +        label={
 +          hasPending
 +            ? isZh
@@ -2166,7 +2244,7 @@ index ad171932..0ec9ba2d 100644
 +                type="button"
 +                aria-label={isZh ? "独立工作区窗口与预设" : "Workspace windows & presets"}
 +                className={cn(
-+                  "inline-flex h-6 cursor-pointer items-center gap-1 rounded-full px-1.5 text-xs font-medium outline-none transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring",
++                  "inline-flex h-6 cursor-pointer items-center gap-1 rounded-md px-1.5 text-xs font-medium outline-none [-webkit-app-region:no-drag] transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring",
 +                  hasPending
 +                    ? "am-running-pill-needs"
 +                    : projectPopouts.length > 0
@@ -2182,7 +2260,7 @@ index ad171932..0ec9ba2d 100644
 +        {badgeCount > 0 ? <span className="tabular-nums text-[0.6875rem]">{badgeCount}</span> : null}
 +      </SharedTooltipTrigger>
 +
-+      <MenuPopup align="end" sideOffset={6} className="w-64">
++      <MenuPopup side="top" align="end" sideOffset={6} className="w-64">
 +        {hasPending ? (
 +          <>
 +            <MenuGroup>
@@ -2352,14 +2430,14 @@ index ad171932..0ec9ba2d 100644
 +  if (pct === 100) return null;
 +  return (
 +    <SharedTooltipTrigger
-+      side="bottom"
++      side="top"
 +      label={isZh ? "主窗口缩放比例（点击重置为 100%）" : "Main window zoom (click to reset to 100%)"}
 +      render={
 +        <button
 +          type="button"
 +          onClick={() => resetMainWindowZoom()}
 +          aria-label={isZh ? "重置主窗口缩放为 100%" : "Reset main window zoom to 100%"}
-+          className="inline-flex h-5 shrink-0 cursor-pointer items-center rounded-full bg-sidebar-foreground/[0.06] px-1.5 text-[0.6875rem] font-medium tabular-nums text-sidebar-foreground outline-none hover:bg-sidebar-row-hover"
++          className="inline-flex h-6 shrink-0 cursor-pointer items-center rounded-md bg-sidebar-foreground/[0.06] px-1.5 text-[0.6875rem] font-medium tabular-nums text-sidebar-foreground outline-none [-webkit-app-region:no-drag] hover:bg-sidebar-row-hover"
 +        />
 +      }
 +    >
@@ -2433,7 +2511,7 @@ index ad171932..0ec9ba2d 100644
  export function SidebarBrandWidthProbe({
    isElectron,
    onWidthChange,
-@@ -179,6 +662,153 @@ function HistoryNavigationButton({
+@@ -179,6 +736,153 @@ function HistoryNavigationButton({
    );
  }
  
@@ -2587,7 +2665,7 @@ index ad171932..0ec9ba2d 100644
  function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
    const gt = useGT();
    const router = useRouter();
-@@ -202,7 +832,7 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
+@@ -202,7 +906,7 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
    );
  }
  
@@ -2596,7 +2674,7 @@ index ad171932..0ec9ba2d 100644
    return (
      <span className="inline-flex min-w-0 items-baseline gap-1 text-sm font-medium tracking-tight">
        <T3Wordmark aria-hidden className="size-3.5 shrink-0 self-center" />
-@@ -210,14 +840,6 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
+@@ -210,14 +914,6 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
          {/* oxlint-disable-next-line t3code/no-untranslated-copy -- build name */}
          {"Agent Map"}
        </span>
@@ -2611,8 +2689,21 @@ index ad171932..0ec9ba2d 100644
      </span>
    );
  }
+@@ -367,6 +1063,12 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
+       <SidebarThreadUndoNotice />
+       <SidebarHostPressureWarning />
+       <SidebarUpdatePill />
++      {threadPopoutsSupported ? (
++        <SidebarMenuItem className="ml-auto flex shrink-0 items-center gap-1">
++          <WorkspacePopoutsMenu isZh={gt`Copy path` === "复制路径"} />
++          <MainZoomBadge />
++        </SidebarMenuItem>
++      ) : null}
+     </SidebarMenu>
+   );
+ });
 diff --git a/apps/web/src/components/sidebar/SidebarNestedSubagents.tsx b/apps/web/src/components/sidebar/SidebarNestedSubagents.tsx
-index 81ab3cfc..e4309815 100644
+index 81ab3cfc..0fb9038c 100644
 --- a/apps/web/src/components/sidebar/SidebarNestedSubagents.tsx
 +++ b/apps/web/src/components/sidebar/SidebarNestedSubagents.tsx
 @@ -1,13 +1,17 @@
@@ -2634,7 +2725,7 @@ index 81ab3cfc..e4309815 100644
  import {
    BotIcon,
    CheckIcon,
-@@ -16,27 +20,132 @@ import {
+@@ -16,27 +20,139 @@ import {
    CircleCheckIcon,
    CircleDashedIcon,
    CircleDotDashedIcon,
@@ -2680,6 +2771,12 @@ index 81ab3cfc..e4309815 100644
  import { resolveThreadLastVisitedAt } from "../Sidebar.logic";
  import { SharedTooltipTrigger } from "../ui/shared-tooltip";
  
++export function isScratchWorktreePath(worktreePath: string | null | undefined): boolean {
++  const wt = worktreePath?.trim();
++  if (!wt) return false;
++  return /(?:^|[\\/])\.t3[\\/]scratch(?:[\\/]|$)/i.test(wt);
++}
++
 +function checkoutWorktreeLeaf(worktreePath: string): string {
 +  const parts = worktreePath.split(/[\\/]/).filter(Boolean);
 +  return parts.at(-1) ?? worktreePath;
@@ -2736,7 +2833,8 @@ index 81ab3cfc..e4309815 100644
 +  readonly showTooltip?: boolean | undefined;
 +  readonly hideDefaultBranch?: boolean | undefined;
 +}) {
-+  const wt = worktreePath?.trim() || null;
++  const rawWt = worktreePath?.trim() || null;
++  const wt = rawWt && !isScratchWorktreePath(rawWt) ? rawWt : null;
 +  if (!branch && !wt) return null;
 +  if (hideDefaultBranch && !wt && isDefaultBranchName(branch)) return null;
 +  const text = branch ?? (wt ? checkoutWorktreeLeaf(wt) : "");
@@ -2771,7 +2869,7 @@ index 81ab3cfc..e4309815 100644
  
  // ponytail: fixed cap of 3 subagents, like @nathanclark's design; make it a setting if asked.
  const VISIBLE = 3;
-@@ -56,6 +165,19 @@ const AgentTrees = Schema.Struct({
+@@ -56,6 +172,19 @@ const AgentTrees = Schema.Struct({
  type AgentTrees = typeof AgentTrees.Type;
  const DEFAULT_AGENT_TREES: AgentTrees = { all: null, byKey: {} };
  
@@ -2791,7 +2889,7 @@ index 81ab3cfc..e4309815 100644
  export function setAllAgentTreesExpanded(expanded: boolean) {
    writeLocalStorageValue(
      AGENT_TREES_KEY,
-@@ -65,6 +187,67 @@ export function setAllAgentTreesExpanded(expanded: boolean) {
+@@ -65,6 +194,67 @@ export function setAllAgentTreesExpanded(expanded: boolean) {
    );
  }
  
@@ -2859,7 +2957,7 @@ index 81ab3cfc..e4309815 100644
  interface ChildNode<T> {
    readonly shell: T;
    readonly children: ReadonlyArray<ChildNode<T>>;
-@@ -113,7 +296,14 @@ export function openSideChatsUnder<
+@@ -113,7 +303,14 @@ export function openSideChatsUnder<
  }
  
  function useAgentTrees() {
@@ -2875,7 +2973,7 @@ index 81ab3cfc..e4309815 100644
    return {
      /** Until the user chooses, a list is open while it has something that is not settled. */
      isOpen: (key: string, nodes: ReadonlyArray<ChildNode<unknown>>) =>
-@@ -136,14 +326,21 @@ function ChildrenToggle(props: {
+@@ -136,14 +333,21 @@ function ChildrenToggle(props: {
    readonly expanded: boolean;
    readonly onToggle: () => void;
    readonly className?: string | undefined;
@@ -2898,7 +2996,7 @@ index 81ab3cfc..e4309815 100644
        onClick={(event) => {
          // Inside a session row, a click would also open the session.
          event.stopPropagation();
-@@ -151,14 +348,48 @@ function ChildrenToggle(props: {
+@@ -151,14 +355,48 @@ function ChildrenToggle(props: {
        }}
        className={cn(
          "absolute inset-y-0 start-0 z-20 flex w-4 cursor-pointer items-center rounded-md text-icon-muted outline-none hover:bg-sidebar-row-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
@@ -2948,7 +3046,7 @@ index 81ab3cfc..e4309815 100644
  /** The chevron on a session row. Sessions without side chats or subagents have none. */
  export function SidebarSubagentsToggle({
    threadRef,
-@@ -174,6 +405,7 @@ export function SidebarSubagentsToggle({
+@@ -174,6 +412,7 @@ export function SidebarSubagentsToggle({
    if (nodes.length === 0) return null;
    const threadKey = scopedThreadKey(threadRef);
    const expanded = isOpen(threadKey, nodes);
@@ -2956,7 +3054,7 @@ index 81ab3cfc..e4309815 100644
    return (
      <ChildrenToggle
        rowId={threadKey}
-@@ -181,6 +413,8 @@ export function SidebarSubagentsToggle({
+@@ -181,6 +420,8 @@ export function SidebarSubagentsToggle({
        expanded={expanded}
        onToggle={() => setExpanded(threadKey, !expanded)}
        className={className}
@@ -2965,7 +3063,7 @@ index 81ab3cfc..e4309815 100644
      />
    );
  }
-@@ -191,10 +425,24 @@ export function SidebarSubagentsToggle({
+@@ -191,10 +432,24 @@ export function SidebarSubagentsToggle({
   */
  export function SidebarNestedSubagents({
    threadRef,
@@ -2990,7 +3088,7 @@ index 81ab3cfc..e4309815 100644
  }) {
    const { isOpen } = useAgentTrees();
    const nodes = childThreadTree(threadRef.threadId, useChildThreadFamily(threadRef));
-@@ -205,8 +453,13 @@ export function SidebarNestedSubagents({
+@@ -205,8 +460,13 @@ export function SidebarNestedSubagents({
        nodes={nodes}
        ownerKey={threadKey}
        parentRow={threadKey}
@@ -3004,7 +3102,7 @@ index 81ab3cfc..e4309815 100644
      />
    );
  }
-@@ -217,12 +470,30 @@ interface ChildListProps {
+@@ -217,12 +477,30 @@ interface ChildListProps {
    readonly ownerKey: string;
    /** The sidebar row these rows sit under, for arrow keys. */
    readonly parentRow: string;
@@ -3036,7 +3134,7 @@ index 81ab3cfc..e4309815 100644
    const gt = useGT();
    const { isChosen } = useAgentTrees();
    const [settledOpen, setSettledOpen] = useState(false);
-@@ -231,13 +502,18 @@ function ChildList({ nodes, ownerKey, parentRow, inSettled, onSetSettled }: Chil
+@@ -231,13 +509,18 @@ function ChildList({ nodes, ownerKey, parentRow, inSettled, onSetSettled }: Chil
    const sideChats = current.filter((node) => node.shell.lineage.sideChat === true).length;
    const settledRow = `${parentRow}:settled`;
    return (
@@ -3056,7 +3154,7 @@ index 81ab3cfc..e4309815 100644
        />
        {settled.length > 0 ? (
          <li>
-@@ -255,13 +531,18 @@ function ChildList({ nodes, ownerKey, parentRow, inSettled, onSetSettled }: Chil
+@@ -255,13 +538,18 @@ function ChildList({ nodes, ownerKey, parentRow, inSettled, onSetSettled }: Chil
              <span>{gt`${{ count: settled.length }} settled`}</span>
            </button>
            {settledOpen ? (
@@ -3076,7 +3174,7 @@ index 81ab3cfc..e4309815 100644
                />
              </ul>
            ) : null}
-@@ -276,8 +557,15 @@ function ChildRows(props: {
+@@ -276,8 +564,15 @@ function ChildRows(props: {
    /** Rows shown before the user asks for more. */
    readonly first: number;
    readonly parentRow: string;
@@ -3092,7 +3190,7 @@ index 81ab3cfc..e4309815 100644
  }) {
    const gt = useGT();
    const [extra, setExtra] = useState(0);
-@@ -285,13 +573,23 @@ function ChildRows(props: {
+@@ -285,13 +580,23 @@ function ChildRows(props: {
    const hidden = props.nodes.length - shown.length;
    return (
      <>
@@ -3117,7 +3215,7 @@ index 81ab3cfc..e4309815 100644
          />
        ))}
        {hidden > 0 ? (
-@@ -311,56 +609,179 @@ function ChildRows(props: {
+@@ -311,56 +616,184 @@ function ChildRows(props: {
    );
  }
  
@@ -3209,12 +3307,17 @@ index 81ab3cfc..e4309815 100644
    const settleLabel = isSettled ? gt`Un-settle thread` : gt`Settle thread`;
 -  const status = inSettled ? null : <ChildStatus shell={shell} threadKey={key} />;
 -  // A side chat is a conversation, so it reads like a session row. A subagent stays in the back.
-+  const normalizedWt = shell.worktreePath?.trim() || null;
-+  const normalizedParentWt = parentWorktreePath?.trim() || null;
-+  const hasCheckoutInfo = Boolean(shell.branch || normalizedWt);
++  const rawWt = shell.worktreePath?.trim() || null;
++  const isScratchWt = isScratchWorktreePath(rawWt);
++  const normalizedWt = rawWt && !isScratchWt ? rawWt : null;
++  const rawParentWt = parentWorktreePath?.trim() || null;
++  const normalizedParentWt =
++    rawParentWt && !isScratchWorktreePath(rawParentWt) ? rawParentWt : null;
++  const visibleBranch = isScratchWt ? null : shell.branch;
++  const hasCheckoutInfo = Boolean(visibleBranch || normalizedWt);
 +  const checkoutDiffers =
 +    normalizedWt !== normalizedParentWt ||
-+    (shell.branch !== null && shell.branch !== parentBranch);
++    (visibleBranch !== null && visibleBranch !== parentBranch);
 +  const relativeTime =
 +    sideChat && onSetSettled ? (
 +      <ChildRelativeTime timestamp={resolveThreadActivityTimestamp(shell)} />
@@ -3313,7 +3416,7 @@ index 81ab3cfc..e4309815 100644
          )}
        >
          {children.length > 0 ? (
-@@ -371,41 +792,63 @@ function ChildRow({
+@@ -371,41 +804,63 @@ function ChildRow({
              onToggle={() => setExpanded(key, !expanded)}
            />
          ) : null}
@@ -3339,7 +3442,7 @@ index 81ab3cfc..e4309815 100644
 +        <SharedTooltipTrigger
 +          side="right"
 +          disabled={!hasCheckoutInfo}
-+          label={<CheckoutTooltipBody branch={shell.branch} worktreePath={normalizedWt} />}
++          label={<CheckoutTooltipBody branch={visibleBranch} worktreePath={normalizedWt} />}
 +          render={
 +            <button
 +              type="button"
@@ -3376,9 +3479,9 @@ index 81ab3cfc..e4309815 100644
            <span className="min-w-0 flex-1 truncate">{shell.title}</span>
 +          {hasCheckoutInfo && checkoutDiffers ? (
 +            <ThreadCheckoutBadge
-+              branch={shell.branch}
++              branch={visibleBranch}
 +              worktreePath={normalizedWt}
-+              maxWidthClassName="max-w-[5rem]"
++              maxWidthClassName="max-w-[4.5rem]"
 +              showTooltip={false}
 +            />
 +          ) : null}
@@ -3400,7 +3503,7 @@ index 81ab3cfc..e4309815 100644
          {sideChat && onSetSettled ? (
            <SharedTooltipTrigger
              side="right"
-@@ -429,8 +872,13 @@ function ChildRow({
+@@ -429,8 +884,13 @@ function ChildRow({
            nodes={children}
            ownerKey={key}
            parentRow={rowId}
@@ -3414,7 +3517,7 @@ index 81ab3cfc..e4309815 100644
          />
        ) : null}
      </li>
-@@ -441,9 +889,11 @@ function ChildRow({
+@@ -441,9 +901,11 @@ function ChildRow({
  function ChildStatus({
    shell,
    threadKey,
@@ -3426,7 +3529,7 @@ index 81ab3cfc..e4309815 100644
  }) {
    const gt = useGT();
    const localLastVisitedAt = useUiStateStore((state) => state.threadLastVisitedAtById[threadKey]);
-@@ -492,7 +942,9 @@ function ChildStatus({
+@@ -492,7 +954,9 @@ function ChildStatus({
            : [null, "", ""];
      }
    })();
@@ -3775,7 +3878,7 @@ index 0676aadf..f17cbd7b 100644
          {hasProjects ? projectScope : null}
          <SidebarHeaderIconButton
 diff --git a/apps/web/src/components/sidebar/SidebarThreadRow.tsx b/apps/web/src/components/sidebar/SidebarThreadRow.tsx
-index 20f7e1f5..cc6eb434 100644
+index 20f7e1f5..ac0984b8 100644
 --- a/apps/web/src/components/sidebar/SidebarThreadRow.tsx
 +++ b/apps/web/src/components/sidebar/SidebarThreadRow.tsx
 @@ -31,7 +31,12 @@ import {
@@ -3824,8 +3927,8 @@ index 20f7e1f5..cc6eb434 100644
    const nestedSubagents = props.preview ? null : (
      <SidebarNestedSubagents
        threadRef={threadRef}
-+      parentBranch={thread.branch}
-+      parentWorktreePath={thread.worktreePath}
++      parentBranch={props.project?.isScratch ? null : thread.branch}
++      parentWorktreePath={props.project?.isScratch ? null : thread.worktreePath}
        onSetSettled={
          props.settlementSupported
            ? (childRef, settled) => (settled ? onSettle : onUnsettle)(childRef)
@@ -3959,10 +4062,10 @@ index 20f7e1f5..cc6eb434 100644
              {title}
 -            {outline ? (
 +            {subagentsCollapsedBadge}
-+            {!multiline && (thread.branch || thread.worktreePath) ? (
++            {!multiline && !props.project?.isScratch && (thread.branch || worktreePath) ? (
 +              <ThreadCheckoutBadge
 +                branch={thread.branch}
-+                worktreePath={thread.worktreePath}
++                worktreePath={worktreePath}
 +                maxWidthClassName="max-w-[4.5rem]"
 +                showTooltip={false}
 +                hideDefaultBranch
@@ -4149,7 +4252,7 @@ index 111f0687..18abc7fc 100644
 +  return target?.kind === "server" ? target.threadRef : null;
  }
 diff --git a/apps/web/src/index.css b/apps/web/src/index.css
-index 8f53144a..cc1cdb74 100644
+index 8f53144a..730161d1 100644
 --- a/apps/web/src/index.css
 +++ b/apps/web/src/index.css
 @@ -2632,10 +2632,23 @@ code {
@@ -4177,7 +4280,7 @@ index 8f53144a..cc1cdb74 100644
  .chat-markdown [data-markdown-math] {
    font-weight: normal;
    font-style: normal;
-@@ -3027,3 +3040,188 @@ code {
+@@ -3027,3 +3040,205 @@ code {
  .messages-timeline-scroll:focus-visible {
    outline: none;
  }
@@ -4353,6 +4456,23 @@ index 8f53144a..cc1cdb74 100644
 +}
 +.am-checkout-worktree {
 +  color: color-mix(in srgb, var(--info-foreground) 84%, transparent);
++}
++/* Dynamic active-task focus tray (Scheme 2) */
++.am-focus-tray {
++  background-color: color-mix(in srgb, var(--info-foreground) 5.5%, transparent);
++  border: 1px solid color-mix(in srgb, var(--info-foreground) 16%, transparent);
++}
++.am-focus-tray-item {
++  background-color: color-mix(in srgb, var(--background) 62%, transparent);
++}
++.am-focus-tray-item:hover {
++  background-color: color-mix(in srgb, var(--background) 92%, transparent);
++}
++.am-focus-tray-item-active {
++  background-color: color-mix(in srgb, var(--info-foreground) 12%, var(--background));
++}
++.am-focus-tray-proj {
++  background-color: color-mix(in srgb, var(--sidebar-foreground) 6%, transparent);
 +}
 +.am-pulse-dot {
 +  animation: am-pulse 1.6s ease-in-out infinite;
