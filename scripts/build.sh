@@ -4,15 +4,15 @@ set -euo pipefail
 # Build Agent Map Plus custom frontend from pingdotgg/t3code source + layered patches.
 #
 # Usage:
-#   ./scripts/build.sh [--tag v0.1.19-nightly.20261230.7005] [--install]
+#   ./scripts/build.sh [--tag v0.1.19-nightly.20261230.7019] [--install]
 #
 # Options:
-#   --tag <git-tag>   Target pingdotgg/t3code tag (default: v0.1.19-nightly.20261230.7005)
+#   --tag <git-tag>   Target pingdotgg/t3code tag (default: v0.1.19-nightly.20261230.7019)
 #   --install         Copy built static files directly into ~/.t3-extensions/active
 #   --keep-work       Keep temporary .build/t3code directory for debugging
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-T3_TAG="v0.1.19-nightly.20261230.7005"
+T3_TAG="v0.1.19-nightly.20261230.7019"
 DO_INSTALL=false
 KEEP_WORK=false
 

@@ -136,7 +136,7 @@ index 072fe6f6..b0ebdd7c 100644
          </Button>
        </EmptyContent>
 diff --git a/apps/web/src/components/ChatView.tsx b/apps/web/src/components/ChatView.tsx
-index 851a9a56..32fcfa63 100644
+index 8175c35e..5e0dede8 100644
 --- a/apps/web/src/components/ChatView.tsx
 +++ b/apps/web/src/components/ChatView.tsx
 @@ -240,7 +240,6 @@ import { PopoverCreateHandle } from "./ui/popover";
@@ -170,7 +170,7 @@ index 851a9a56..32fcfa63 100644
    const renderedRightPanelSurfaces = renderedRightPanelState?.surfaces ?? [];
    const renderedRightPanelSurface =
      renderedRightPanelSurfaces.find(
-@@ -3543,8 +3537,6 @@ export default function ChatView(props: ChatViewProps) {
+@@ -3542,8 +3536,6 @@ export default function ChatView(props: ChatViewProps) {
    // Side chats do not nest or start from subagents, and older servers would fork a listed thread.
    const sideChatsOffered =
      !embedded &&
@@ -179,7 +179,7 @@ index 851a9a56..32fcfa63 100644
      canOperateThread &&
      activeThread?.lineage.sideChat !== true &&
      !isSubagentThread &&
-@@ -3572,9 +3564,7 @@ export default function ChatView(props: ChatViewProps) {
+@@ -3571,9 +3563,7 @@ export default function ChatView(props: ChatViewProps) {
            ? gt`Side chats are not ready yet. Try again in a moment.`
            : serverConfig.environment.capabilities.sideChats !== true
              ? gt`Update this environment's T3 Code server to use side chats.`
@@ -781,10 +781,10 @@ index 00000000..f8d71177
 +  );
 +}
 diff --git a/apps/web/src/components/Sidebar.tsx b/apps/web/src/components/Sidebar.tsx
-index 8c218310..01b8a6d7 100644
+index f72c2128..ac4f7e74 100644
 --- a/apps/web/src/components/Sidebar.tsx
 +++ b/apps/web/src/components/Sidebar.tsx
-@@ -161,6 +161,7 @@ import {
+@@ -160,6 +160,7 @@ import {
    useEnvironmentMachines,
    usePrimaryEnvironmentId,
  } from "../state/environments";
@@ -792,7 +792,7 @@ index 8c218310..01b8a6d7 100644
  import {
    readChildThreadFamily,
    readThreadShell,
-@@ -169,6 +170,7 @@ import {
+@@ -168,6 +169,7 @@ import {
    useProjects,
    useServerConfigEnvironmentIds,
    useQuietThreadShells,
@@ -800,7 +800,7 @@ index 8c218310..01b8a6d7 100644
    readEnvironmentThreadGroupsEnabled,
  } from "../state/entities";
  import { usePagePanelRef } from "../state/pagePanel";
-@@ -207,8 +209,21 @@ import {
+@@ -206,8 +208,21 @@ import {
    isThreadTriageAction,
    threadActionRequiresOperate,
  } from "./threadActionMenu.logic";
@@ -824,7 +824,7 @@ index 8c218310..01b8a6d7 100644
  import {
    applySidebarThreadDrop,
    groupSidebarThreadsByProject,
-@@ -274,13 +289,17 @@ import {
+@@ -273,13 +288,17 @@ import {
    SidebarThreadGroup,
    useSidebarOutlines,
  } from "./sidebar/SidebarThreadGroup";
@@ -844,7 +844,7 @@ index 8c218310..01b8a6d7 100644
  import {
    composerDraftHasUserContent,
    DraftId,
-@@ -421,7 +440,7 @@ const EMPTY_THREADS: readonly EnvironmentThreadShell[] = [];
+@@ -420,7 +439,7 @@ const EMPTY_THREADS: readonly EnvironmentThreadShell[] = [];
  const EMPTY_DRAFT_IDS: readonly DraftId[] = [];
  
  const REVEAL_ROW_CLASS_NAME =
@@ -853,7 +853,7 @@ index 8c218310..01b8a6d7 100644
  const SETTLED_SHELF_EXPANDED_KEY = "t3code:sidebar:settled-expanded";
  const SNOOZED_SHELF_EXPANDED_KEY = "t3code:sidebar:snoozed-expanded";
  const WORKING_SHELF_EXPANDED_KEY = "t3code:sidebar:working-expanded";
-@@ -557,6 +576,8 @@ function useSidebarThreads(input: {
+@@ -556,6 +575,8 @@ function useSidebarThreads(input: {
    readonly folderGroups: readonly SidebarProjectSnapshot[] | null;
    // Keeps folders with no active threads, so a project the user filtered to or pinned can start one.
    readonly keepEmptyFolders: (group: SidebarProjectSnapshot) => boolean;
@@ -862,7 +862,7 @@ index 8c218310..01b8a6d7 100644
  }) {
    const {
      projectScopeKey,
-@@ -571,6 +592,7 @@ function useSidebarThreads(input: {
+@@ -570,6 +591,7 @@ function useSidebarThreads(input: {
      departingThreadKey,
      folderGroups,
      keepEmptyFolders: keepEmpty,
@@ -870,7 +870,7 @@ index 8c218310..01b8a6d7 100644
    } = input;
    const shelfRouteThreadKey = routeRowThreadKey === departingThreadKey ? null : routeRowThreadKey;
    // Folders already separate the work, so boring mode has no Working shelf.
-@@ -582,24 +604,56 @@ function useSidebarThreads(input: {
+@@ -581,24 +603,56 @@ function useSidebarThreads(input: {
    );
    // Minute-quantized clocks would delay second-precise snooze wakes by up to a minute.
    const snoozeWakeClock = useSnoozeWakeClock(threads);
@@ -932,7 +932,7 @@ index 8c218310..01b8a6d7 100644
    const [showAllFolderKeys, setShowAllFolderKeys] = useState<ReadonlySet<string>>(() => new Set());
    const [settledTail, setSettledTail] = useState({
      scopeKey: projectScopeKey,
-@@ -1035,9 +1089,16 @@ function readRouteThreadKey(router: AnyRouter): string | null {
+@@ -1034,9 +1088,16 @@ function readRouteThreadKey(router: AnyRouter): string | null {
    return ref === null ? null : scopedThreadKey(ref);
  }
  
@@ -950,7 +950,7 @@ index 8c218310..01b8a6d7 100644
    const excludedIds = useUiStateStore((store) => store.sidebarExcludedEnvironmentIds);
    const excludedEnvironmentIds = new Set(excludedIds);
    const {
-@@ -1077,6 +1138,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -1076,6 +1137,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
      markThreadUnread,
      archiveThread,
      deleteThread,
@@ -958,7 +958,7 @@ index 8c218310..01b8a6d7 100644
    } = useThreadActions();
    const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
      reportFailure: false,
-@@ -1155,8 +1217,45 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -1153,8 +1215,45 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
    );
    const environmentMachineById = useEnvironmentMachines();
    const projectGroupsRef = useRef(projectGroups);
@@ -1006,7 +1006,7 @@ index 8c218310..01b8a6d7 100644
    const allProjectSnapshotsReady = useAllEnvironmentProjectSnapshotsReady();
    const allProjectConfigsReady = useAtomValue(environmentProjects.projectConfigsReadyAtom);
    // Hold dropped rows until server placement is confirmed; block another pickup from replacing the hold.
-@@ -1324,7 +1423,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -1322,7 +1421,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
          );
    // A thread of an archived or missing project has no scope to add, so all projects show.
    const widenedProjectScopeKeys =
@@ -1015,7 +1015,7 @@ index 8c218310..01b8a6d7 100644
        ? null
        : revealProjectGroup === undefined
          ? []
-@@ -1464,11 +1563,55 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -1462,11 +1561,55 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
        const api = readLocalApi();
        if (!api) return;
        void (async () => {
@@ -1072,7 +1072,7 @@ index 8c218310..01b8a6d7 100644
                ...(canPinProject(group)
                  ? [
                      group.pinned
-@@ -1482,11 +1625,59 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -1480,11 +1623,59 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
              source,
            ),
          );
@@ -1133,7 +1133,7 @@ index 8c218310..01b8a6d7 100644
            case "copy-path":
              copyPathToClipboard(group.workspaceRoot, { path: group.workspaceRoot });
              return;
-@@ -1560,8 +1751,28 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -1558,8 +1749,28 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
        : null,
      keepEmptyFolders: (group) =>
        scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
@@ -1162,7 +1162,7 @@ index 8c218310..01b8a6d7 100644
    const setThreadGroups = useSetThreadGroups();
    const {
      outlines,
-@@ -1573,7 +1784,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -1571,7 +1782,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
    } = useSidebarOutlines({
      sections: [
        ["pinned", pinnedThreads],
@@ -1175,7 +1175,7 @@ index 8c218310..01b8a6d7 100644
        ["working", workingShelfExpanded ? visibleWorkingThreads : []],
        ["snoozed", snoozedShelfExpanded ? visibleSnoozedThreads : []],
        ["settled", settledShelfExpanded ? renderedSettledThreads : []],
-@@ -1582,12 +1797,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -1580,12 +1795,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
      threadKeys: allOrderedThreadKeys,
      settledThreads,
      loadedThreads: threads,
@@ -1190,7 +1190,7 @@ index 8c218310..01b8a6d7 100644
    const handleExpandAll = (expanded: boolean) => {
      setSectionsExpanded(expanded);
      // Groups in closed sections too, so opening a section later shows the same choice.
-@@ -1595,7 +1812,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -1593,7 +1810,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
        new Set(searchableThreads.flatMap((thread) => (thread.group ? [thread.group.id] : []))),
        !expanded,
      );
@@ -1199,7 +1199,7 @@ index 8c218310..01b8a6d7 100644
    };
    const pinnedByGroup = pinnedThreadsByGroup(threads);
    const groupPinTargets = (outline: Parameters<typeof SidebarThreadGroup>[0]["outline"]) =>
-@@ -2060,14 +2277,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -2058,14 +2275,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
    };
    const attemptSettleStable = useStableCallback(attemptSettle);
    // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers this sidebar's settle handler in the module-level settleAndAdvance registry
@@ -1222,7 +1222,7 @@ index 8c218310..01b8a6d7 100644
    const settleThreads = (threadKeys: readonly string[]) => {
      const coSettlingKeys = new Set(threadKeys);
      for (const threadKey of threadKeys) {
-@@ -3069,7 +3292,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -3067,7 +3290,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
      },
    );
    // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers this sidebar's snooze handler in the module-level snoozeAndAdvance registry
@@ -1234,7 +1234,7 @@ index 8c218310..01b8a6d7 100644
  
    const snoozeThreads = async (
      selectedThreads: readonly EnvironmentThreadShell[],
-@@ -3798,11 +4024,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -3796,11 +4022,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
      };
      const onCaptureKeyDown = (event: KeyboardEvent) => onWindowKeyDown(event, true);
      const onBubbleKeyDown = (event: KeyboardEvent) => onWindowKeyDown(event, false);
@@ -1250,7 +1250,7 @@ index 8c218310..01b8a6d7 100644
      };
    }, [
      draftIdByRowKey,
-@@ -3810,6 +4036,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -3808,6 +4034,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
      navigateToDraft,
      navigateToThread,
      orderedRowKeys,
@@ -1258,7 +1258,7 @@ index 8c218310..01b8a6d7 100644
      routeRowKey,
      shortcutPanelRef,
      threadByKey,
-@@ -3869,9 +4096,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -3867,9 +4094,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
      shortcutLabelForCommand(keybindings, "chat.new") ??
      (canReuseCurrentProject ? shortcutLabelForCommand(keybindings, "chat.newLocal") : undefined);
    const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
@@ -1276,7 +1276,7 @@ index 8c218310..01b8a6d7 100644
        <SidebarContent
          ref={sidebarContentRef}
          className={cn(
-@@ -3936,7 +4170,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -3934,7 +4168,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                searchHighlight={searchHighlight}
                onClearSearch={clearThreadSearch}
              />
@@ -1297,7 +1297,7 @@ index 8c218310..01b8a6d7 100644
                <div className="mt-1 flex px-2">
                  <SharedTooltipTrigger
                    label={<T>Show all projects</T>}
-@@ -4180,6 +4426,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -4178,6 +4424,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                            }
                            thread={thread}
                            variant={rowVariant}
@@ -1305,7 +1305,7 @@ index 8c218310..01b8a6d7 100644
                            lastInGroup={
                              outline?.collapsed === true || outline?.members.at(-1) === thread
                            }
-@@ -4272,6 +4519,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -4267,6 +4514,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                            onUnpin={attemptUnpin}
                            onAcknowledgeWoke={acknowledgeWoke}
                            onFileDropThreads={handleFileDrop}
@@ -1313,7 +1313,7 @@ index 8c218310..01b8a6d7 100644
                          />
                        );
                      };
-@@ -4294,88 +4542,98 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -4289,87 +4537,97 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                          onFileDropDraft={handleFileDrop}
                        />,
                      ];
@@ -1326,7 +1326,6 @@ index 8c218310..01b8a6d7 100644
 +                        <SidebarThreadGroup
 +                          key={outline.id}
 +                          outline={outline}
-+                          tint={groupTintEnabled ? groupIconColor(outline.group.icon) : undefined}
 +                          canEdit={canOperateThreads(outline.members)}
 +                          canSettle={canOperateThreads(outline.members, true)}
 +                          canPin={
@@ -1408,7 +1407,6 @@ index 8c218310..01b8a6d7 100644
 -                          <SidebarThreadGroup
 -                            key={outline.id}
 -                            outline={outline}
--                            tint={groupTintEnabled ? groupIconColor(outline.group.icon) : undefined}
 -                            canEdit={canOperateThreads(outline.members)}
 -                            canSettle={canOperateThreads(outline.members, true)}
 -                            canPin={
@@ -1489,7 +1487,7 @@ index 8c218310..01b8a6d7 100644
                          );
                          continue;
                        }
-@@ -4396,6 +4654,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -4390,6 +4648,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                group={folder.group}
                                collapsed={folder.collapsed}
                                hiddenThreads={folder.hiddenThreads}
@@ -1498,7 +1496,7 @@ index 8c218310..01b8a6d7 100644
                                onDragProject={manualProjectOrder ? setDraggedProjectKey : undefined}
                                draggedProject={draggedProject}
                                onDropProject={dropProject}
-@@ -4404,8 +4664,27 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -4398,8 +4658,27 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                onContextMenu={handleProjectFolderContextMenu}
                              />,
                            );
@@ -1527,7 +1525,7 @@ index 8c218310..01b8a6d7 100644
                            }
                            if (showMore || folder.canShowLess) {
                              items.push(
-@@ -4422,10 +4701,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -4416,10 +4695,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                    }
                                    className={REVEAL_ROW_CLASS_NAME}
                                  >
@@ -1544,7 +1542,7 @@ index 8c218310..01b8a6d7 100644
                                    {showMore
                                      ? gt`${plural(
                                          { count: folder.hiddenThreads.length },
-@@ -4597,7 +4878,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -4591,7 +4872,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
            ) : null}
          </SidebarGroup>
        </SidebarContent>
@@ -3615,10 +3613,10 @@ index f6456a70..9012bad9 100644
            render={
              <Button
 diff --git a/apps/web/src/components/sidebar/SidebarThreadGroup.tsx b/apps/web/src/components/sidebar/SidebarThreadGroup.tsx
-index 92a67cd9..3dc0ca27 100644
+index 86f4e83c..2b7ff100 100644
 --- a/apps/web/src/components/sidebar/SidebarThreadGroup.tsx
 +++ b/apps/web/src/components/sidebar/SidebarThreadGroup.tsx
-@@ -37,6 +37,7 @@ import {
+@@ -36,6 +36,7 @@ import {
    ChevronDownIcon,
    CircleCheckIcon,
    EllipsisIcon,
@@ -3626,7 +3624,7 @@ index 92a67cd9..3dc0ca27 100644
    PencilIcon,
    PinIcon,
    PinOffIcon,
-@@ -84,6 +85,8 @@ interface Outline {
+@@ -82,6 +83,8 @@ interface Outline {
    /** The Settled page lists only some of the group's loaded settled threads. */
    readonly partial: boolean;
    readonly section: SidebarSection;
@@ -3635,7 +3633,7 @@ index 92a67cd9..3dc0ca27 100644
    readonly active: boolean;
    readonly collapsed: boolean;
    readonly sharedWakeAt: string | null;
-@@ -145,7 +148,7 @@ function collapseKey(section: SidebarSection, groupId: string) {
+@@ -143,7 +146,7 @@ function collapseKey(section: SidebarSection, groupId: string) {
  
  // One outline for each group in each section. `toggled` holds collapse keys.
  function sidebarOutlines(
@@ -3644,7 +3642,7 @@ index 92a67cd9..3dc0ca27 100644
    toggled: ReadonlySet<string>,
    activeKey: string | null,
    settledThreads: readonly Thread[],
-@@ -159,16 +162,17 @@ function sidebarOutlines(
+@@ -157,16 +160,17 @@ function sidebarOutlines(
      if (thread.group?.icon && !groupIcons.has(thread.group.id))
        groupIcons.set(thread.group.id, thread.group.icon);
    }
@@ -3665,7 +3663,7 @@ index 92a67cd9..3dc0ca27 100644
          members,
          partial:
            section === "settled" && (settledGroups.get(groupId)?.length ?? 0) > members.length,
-@@ -196,7 +200,7 @@ const NO_COLLAPSED_GROUPS: ReadonlyArray<string> = [];
+@@ -194,7 +198,7 @@ const NO_COLLAPSED_GROUPS: ReadonlyArray<string> = [];
   * sides of a hook call stops the compiler from caching the drag callbacks.
   */
  export function useSidebarOutlines(input: {
@@ -3674,7 +3672,7 @@ index 92a67cd9..3dc0ca27 100644
    readonly routeKey: string | null;
    /** Every thread key the sections list, in order. */
    readonly threadKeys: readonly string[];
-@@ -204,13 +208,18 @@ export function useSidebarOutlines(input: {
+@@ -202,13 +206,18 @@ export function useSidebarOutlines(input: {
    readonly settledThreads: readonly Thread[];
    /** Every loaded thread, so a heading finds its group's icon in a closed section. */
    readonly loadedThreads: readonly Thread[];
@@ -3694,7 +3692,7 @@ index 92a67cd9..3dc0ca27 100644
    const toggleGroup = (section: SidebarSection, groupId: string) => {
      const key = collapseKey(section, groupId);
      // The list can hide a group's threads, so ids it does not show stay saved. The cap bounds storage.
-@@ -358,19 +367,23 @@ export function SidebarThreadGroup(props: {
+@@ -355,13 +364,18 @@ export function SidebarThreadGroup(props: {
        else row.style.setProperty(SIDEBAR_GROUP_DRAG_OFFSET, `${offset}px`);
      }
    }, [members, node, offset]);
@@ -3705,28 +3703,17 @@ index 92a67cd9..3dc0ca27 100644
        // The gap above is padding: the drag preview sums row heights and ignores margins.
        className={cn(
 -        "group/thread-group relative flex h-9 shrink-0 list-none items-center pt-1",
--        props.tint &&
--          cn(
--            "isolate before:absolute before:inset-x-0 before:top-1 before:bottom-0 before:-z-10 before:rounded-t-md",
--            collapsed && "before:rounded-b-md",
--            projectIconTintClassName(props.tint),
--          ),
 -        dragging && "z-20 rounded-md bg-sidebar shadow-lg",
 +        "group/thread-group relative flex shrink-0 list-none items-center px-1",
 +        props.outline.folderKey ? "h-7 mt-1.5 pt-0.5" : "h-8 mt-1 pt-0.5",
 +        cardClosed && "pb-0.5 mb-1",
-+        props.tint
-+          ? cn(
-+              "isolate before:absolute before:inset-x-0 before:top-0 before:bottom-0 before:-z-10 before:rounded-t-lg",
-+              cardClosed && "before:rounded-b-lg",
-+              projectIconTintClassName(props.tint),
-+            )
-+          : cn("am-group-card-head", cardClosed && "am-group-card-closed"),
++        "am-group-card-head",
++        cardClosed && "am-group-card-closed",
 +        dragging && "z-20 rounded-lg bg-sidebar shadow-lg",
        )}
        style={{
          transform: props.contextDrag ? undefined : CSS.Translate.toString(transform),
-@@ -399,22 +412,35 @@ export function SidebarThreadGroup(props: {
+@@ -390,22 +404,35 @@ export function SidebarThreadGroup(props: {
          type="button"
          data-sidebar-row={id}
          data-sidebar-parent={
@@ -3770,7 +3757,7 @@ index 92a67cd9..3dc0ca27 100644
          <SharedTooltipTrigger
            render={
              <span
-@@ -447,27 +473,29 @@ export function SidebarThreadGroup(props: {
+@@ -438,27 +465,29 @@ export function SidebarThreadGroup(props: {
              <span className="sr-only">{gt`Pull requests: ${{ count: pullRequestLabel }}`}</span>
            </span>
          ) : null}
@@ -3821,7 +3808,7 @@ index 92a67cd9..3dc0ca27 100644
        </button>
        <Menu
          open={menuOpen}
-@@ -482,7 +510,7 @@ export function SidebarThreadGroup(props: {
+@@ -473,7 +502,7 @@ export function SidebarThreadGroup(props: {
          {/* Sits over the count, which hides while this shows. The open menu takes the hover. */}
          <span
            className={cn(
@@ -3878,10 +3865,10 @@ index 0676aadf..f17cbd7b 100644
          {hasProjects ? projectScope : null}
          <SidebarHeaderIconButton
 diff --git a/apps/web/src/components/sidebar/SidebarThreadRow.tsx b/apps/web/src/components/sidebar/SidebarThreadRow.tsx
-index 20f7e1f5..ac0984b8 100644
+index fb169db5..aa1959aa 100644
 --- a/apps/web/src/components/sidebar/SidebarThreadRow.tsx
 +++ b/apps/web/src/components/sidebar/SidebarThreadRow.tsx
-@@ -31,7 +31,12 @@ import {
+@@ -30,7 +30,12 @@ import {
    workingDurationShownMs,
  } from "@t3tools/client-runtime/state/models";
  import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
@@ -3895,7 +3882,7 @@ index 20f7e1f5..ac0984b8 100644
  import { secondTick, toServerClock } from "@t3tools/client-runtime/clock";
  import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
  import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-@@ -882,6 +887,10 @@ type SidebarThreadRowProps = {
+@@ -878,6 +883,10 @@ type SidebarThreadRowProps = {
    // "folder-multiline" adds the card's top and bottom line items under it.
    // "outline" is a row under a thread group.
    variant: "card" | "slim" | "folder" | "folder-multiline" | "outline";
@@ -3906,7 +3893,7 @@ index 20f7e1f5..ac0984b8 100644
    /** Outline rows: the last row ends the group's connector line. */
    lastInGroup?: boolean | undefined;
    /** The heading of this row's group is being dragged, and the row moves with it. */
-@@ -1405,14 +1414,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+@@ -1393,14 +1402,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
        className={cn(
          "min-w-0 text-start text-sm transition-opacity motion-reduce:transition-none",
          sidebarRowItemFlexClassName({ id: "title", form: null, key: "title" }, titleStretches),
@@ -3923,7 +3910,7 @@ index 20f7e1f5..ac0984b8 100644
                    : status === "failed" && !isUnread && !isWoke
                      ? "text-sidebar-foreground/95"
                      : "text-sidebar-foreground",
-@@ -1519,14 +1528,21 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+@@ -1507,14 +1516,21 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
    const nestedSubagents = props.preview ? null : (
      <SidebarNestedSubagents
        threadRef={threadRef}
@@ -3945,7 +3932,7 @@ index 20f7e1f5..ac0984b8 100644
    const subagentsToggle = props.preview ? null : (
      <SidebarSubagentsToggle
        threadRef={threadRef}
-@@ -1534,11 +1550,22 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+@@ -1522,11 +1538,22 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
        // Beside the first line.
        className={cn(
          "inset-y-auto",
@@ -3970,7 +3957,7 @@ index 20f7e1f5..ac0984b8 100644
  
    const pinIndicator = showPin ? (
      props.pinningSupported && canOperateThread && !sortable?.isDragging ? (
-@@ -1917,8 +1944,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+@@ -1905,8 +1932,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
  
    if (variant !== "card") {
      const outline = variant === "outline";
@@ -3983,7 +3970,7 @@ index 20f7e1f5..ac0984b8 100644
      // content-visibility clips a box's contents to that box, and an outline row's connector crosses
      // the 1px gap above the row. So an outline row skips its surface, not the whole item. The hint
      // sizes the content box, so the surface's hint leaves out its own block padding.
-@@ -1934,7 +1963,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+@@ -1922,7 +1951,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
      );
      // Outline rows show no time, so the hover controls take their own room instead of covering
      // the traits at the end of the line.
@@ -3992,7 +3979,7 @@ index 20f7e1f5..ac0984b8 100644
      // The label only steps aside for a control that takes its place.
      const hoverControlRenders =
        variantAction === "unsnooze"
-@@ -1951,35 +1980,21 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+@@ -1939,29 +1968,15 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
            !outline && skipOffscreenClassName,
            sortable?.isDragging && "relative z-20",
            props.followsGroupDrag && "z-20 bg-sidebar",
@@ -4002,21 +3989,9 @@ index 20f7e1f5..ac0984b8 100644
 +          (props.dragInGroup ?? outline) && "px-1",
 +          outline && props.dragInGroup !== false && props.lastInGroup && "pb-1 mb-1.5",
            outline && "relative",
--          groupTint &&
--            cn(
--              "isolate before:absolute before:inset-x-0 before:-top-px before:bottom-0 before:-z-10",
--              props.lastInGroup && "before:rounded-b-md",
--              projectIconTintClassName(groupTint),
--            ),
 +          outline &&
 +            props.dragInGroup !== false &&
-+            (groupTint
-+              ? cn(
-+                  "isolate before:absolute before:inset-x-0 before:-top-px before:bottom-0 before:-z-10",
-+                  props.lastInGroup && "before:rounded-b-lg",
-+                  projectIconTintClassName(groupTint),
-+                )
-+              : cn("am-group-card-row", props.lastInGroup && "am-group-card-last")),
++            cn("am-group-card-row", props.lastInGroup && "am-group-card-last"),
          )}
        >
 -        {outline && props.dragInGroup !== false ? (
@@ -4040,7 +4015,7 @@ index 20f7e1f5..ac0984b8 100644
          <ThreadHoverCardTrigger
            card={detailsTooltip}
            disabled={isRenaming || snoozeMenuOpen || sortable?.isDragging || props.preview}
-@@ -2005,9 +2020,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+@@ -1987,9 +2002,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                  outline && skipOffscreenClassName,
                  multiline
                    ? "flex flex-col justify-center px-2.5 py-1.5"
@@ -4053,7 +4028,7 @@ index 20f7e1f5..ac0984b8 100644
                )}
                onClick={handleClick}
                onPointerEnter={intentPrefetch.onPointerEnter}
-@@ -2039,9 +2054,19 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+@@ -2021,9 +2036,19 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                  ) : null}
                </span>
              )}
@@ -4075,7 +4050,7 @@ index 20f7e1f5..ac0984b8 100644
                // The title keeps most of the line: a long machine name truncates first.
                <span className="flex max-w-[40%] min-w-0 items-center gap-1.5">
                  {titleLineItems}
-@@ -2065,7 +2090,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+@@ -2047,7 +2072,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                <span
                  className={cn(
                    "relative flex h-6 shrink-0 items-center justify-end",
@@ -4084,7 +4059,7 @@ index 20f7e1f5..ac0984b8 100644
                    props.sweepAction !== null && "hidden",
                    jumpHintLabel && JUMP_HINT_SLOT_CLASS_NAME,
                  )}
-@@ -2077,7 +2102,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+@@ -2059,7 +2084,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                      // Snooze and Settle are wider than the time, so they take its place instead of
                      // covering the title. Hidden, it must not take their clicks.
                      hoverControlRenders &&
@@ -4094,7 +4069,7 @@ index 20f7e1f5..ac0984b8 100644
                        "group-any-hover/sidebar-row:pointer-events-none group-any-hover/sidebar-row:absolute group-any-hover/sidebar-row:right-0",
                      // The open menu takes the row's hover, so it holds the label where hover put it.
                      snoozeMenuOpen && "pointer-events-none absolute right-0 opacity-0",
-@@ -2103,9 +2129,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+@@ -2085,9 +2111,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                        )}
                      >
                        <TopStatusIcon icon={topStatus.icon} />
@@ -4487,7 +4462,7 @@ index 8f53144a..730161d1 100644
 +  }
 +}
 diff --git a/apps/web/src/lib/sideChatPane.ts b/apps/web/src/lib/sideChatPane.ts
-index 9700044f..a4ccd2b8 100644
+index e9e299de..d3aa1f8f 100644
 --- a/apps/web/src/lib/sideChatPane.ts
 +++ b/apps/web/src/lib/sideChatPane.ts
 @@ -15,7 +15,7 @@ import { getClientSettings } from "../hooks/useSettings";
@@ -4499,7 +4474,7 @@ index 9700044f..a4ccd2b8 100644
  
  /** Whether an event started in the side chat pane (`data-side-chat-pane`), which the main chat ignores. */
  export function isInSideChatPane(target: EventTarget | null): boolean {
-@@ -48,18 +48,20 @@ export function resolveThreadOpenRoute(
+@@ -50,18 +50,20 @@ export function resolveThreadOpenRoute(
    const parentThreadId = thread?.lineage.sideChat === true ? thread.lineage.parentThreadId : null;
    if (parentThreadId === null) return threadRef;
    const parentRef = scopeThreadRef(threadRef.environmentId, parentThreadId);
@@ -4524,7 +4499,7 @@ index 9700044f..a4ccd2b8 100644
   */
  function canOpenThreadInPanel(
    threadRef: ScopedThreadRef,
-@@ -67,11 +69,7 @@ function canOpenThreadInPanel(
+@@ -69,11 +71,7 @@ function canOpenThreadInPanel(
  ): panelRef is ScopedThreadRef {
    if (panelRef === null) return false;
    const host = rightPanelHostRef(panelRef);
@@ -4537,7 +4512,7 @@ index 9700044f..a4ccd2b8 100644
  }
  
  /**
-@@ -112,7 +110,7 @@ export function openLinkedThreadRead(input: {
+@@ -114,7 +112,7 @@ export function openLinkedThreadRead(input: {
    const place = resolveSideThreadOpenTarget({
      preference: getClientSettings().sideThreadOpenTarget,
      intent: input.intent,
@@ -4614,8 +4589,314 @@ index 08ea7b0c..65395536 100644
  /**
   * For the chat a thread pop-out shows: closes the window and shows its thread in the main window,
   * which comes to the front. Null in the main window, which has nowhere to return to.
+diff --git a/apps/web/src/threadPopoutStore.test.ts b/apps/web/src/threadPopoutStore.test.ts
+new file mode 100644
+index 00000000..6dc586c3
+--- /dev/null
++++ b/apps/web/src/threadPopoutStore.test.ts
+@@ -0,0 +1,300 @@
++import { type EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
++import type { ScopedProjectRef, ScopedThreadRef } from "@t3tools/contracts/environment";
++import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
++
++import {
++  addProjectToPopout,
++  closeProjectPopoutByKey,
++  deleteProjectPopoutPreset,
++  formatProjectPopoutLabel,
++  POPOUT_ZOOM_MAX,
++  POPOUT_ZOOM_MIN,
++  type PopoutProjectEntry,
++  type ProjectPopout,
++  removeProjectFromPopout,
++  resetMainWindowZoom,
++  resetPopoutZoom,
++  saveProjectPopoutAsPreset,
++  setMainWindowZoom,
++  setPopoutZoom,
++  setProjectPopoutActiveThread,
++  setProjectPopoutTitle,
++  stepPopoutZoom,
++  toggleProjectInPopout,
++  useThreadPopoutStore,
++} from "./threadPopoutStore";
++
++const ACTIVE_STORAGE_KEY = "t3code:project-popouts:active:v1";
++const PRESETS_STORAGE_KEY = "t3code:project-popouts:presets:v1";
++const ZOOM_STORAGE_KEY = "t3code:popout-zoom";
++
++function createMemoryStorage(): Storage {
++  const map = new Map<string, string>();
++  return {
++    get length() {
++      return map.size;
++    },
++    clear() {
++      map.clear();
++    },
++    getItem(key: string) {
++      return map.get(key) ?? null;
++    },
++    key(index: number) {
++      return [...map.keys()][index] ?? null;
++    },
++    removeItem(key: string) {
++      map.delete(key);
++    },
++    setItem(key: string, value: string) {
++      map.set(key, value);
++    },
++  };
++}
++
++function makeProject(key: string, displayName: string): PopoutProjectEntry {
++  const ref: ScopedProjectRef = {
++    environmentId: "env-local" as EnvironmentId,
++    projectId: ProjectId.make(key),
++  };
++  return {
++    projectKey: key,
++    displayName,
++    defaultProjectRef: ref,
++    memberProjectRefs: [ref],
++  };
++}
++
++function makeThreadRef(threadId: string): ScopedThreadRef {
++  return {
++    environmentId: "env-local" as EnvironmentId,
++    threadId: ThreadId.make(threadId),
++  };
++}
++
++function makeFakeProjectPopout(
++  overrides: Partial<ProjectPopout> & {
++    readonly key: string;
++    readonly projects: ReadonlyArray<PopoutProjectEntry>;
++  },
++): {
++  readonly popout: ProjectPopout;
++  readonly closeWindow: ReturnType<typeof vi.fn>;
++  readonly stopMirroringStyles: ReturnType<typeof vi.fn>;
++} {
++  const closeWindow = vi.fn();
++  const stopMirroringStyles = vi.fn();
++  const popout: ProjectPopout = {
++    key: overrides.key,
++    persistedId: overrides.persistedId ?? `win:${overrides.key}`,
++    name: overrides.name ?? `t3-thread-popout:${overrides.key}`,
++    customTitle: overrides.customTitle ?? null,
++    presetId: overrides.presetId ?? null,
++    projects: overrides.projects,
++    initialThreadRef: overrides.initialThreadRef ?? null,
++    threadRef: overrides.threadRef ?? overrides.initialThreadRef ?? null,
++    window: { close: closeWindow, closed: false, document: { hasFocus: () => false } } as unknown as Window,
++    chat: {} as HTMLElement,
++    popups: {} as HTMLElement,
++    ChatView: (() => null) as unknown as ProjectPopout["ChatView"],
++    stopMirroringStyles,
++  };
++  return { popout, closeWindow, stopMirroringStyles };
++}
++
++const originalWindow = globalThis.window;
++
++beforeEach(() => {
++  const storage = createMemoryStorage();
++  if (typeof globalThis.window === "undefined") {
++    vi.stubGlobal("window", {
++      localStorage: storage,
++      desktopBridge: { revealThreadPopout: vi.fn() },
++    });
++  } else {
++    Object.defineProperty(globalThis.window, "localStorage", {
++      configurable: true,
++      value: storage,
++    });
++  }
++  useThreadPopoutStore.setState({
++    popouts: [],
++    projectPopouts: [],
++    presets: [],
++    pendingRestorePopouts: [],
++    citations: {},
++    workingKey: null,
++    mainZoom: 1,
++    zoomByKey: {},
++  });
++});
++
++afterEach(() => {
++  if (typeof originalWindow === "undefined") {
++    vi.unstubAllGlobals();
++  }
++});
++
++describe("formatProjectPopoutLabel", () => {
++  const alpha = makeProject("alpha", "Alpha");
++  const beta = makeProject("beta", "Beta");
++  const gamma = makeProject("gamma", "Gamma");
++
++  it("prefers trimmed customTitle and falls back when blank", () => {
++    expect(formatProjectPopoutLabel({ projects: [alpha], customTitle: "  My Space  " })).toBe(
++      "My Space",
++    );
++    expect(formatProjectPopoutLabel({ projects: [alpha], customTitle: "   " })).toBe("Alpha");
++  });
++
++  it("formats 0, 1, 2, and 3+ project lists cleanly", () => {
++    expect(formatProjectPopoutLabel({ projects: [], customTitle: null })).toBe("Workspace");
++    expect(formatProjectPopoutLabel({ projects: [alpha], customTitle: null })).toBe("Alpha");
++    expect(formatProjectPopoutLabel({ projects: [alpha, beta], customTitle: null })).toBe(
++      "Alpha + Beta",
++    );
++    expect(formatProjectPopoutLabel({ projects: [alpha, beta, gamma], customTitle: null })).toBe(
++      "Alpha + 2",
++    );
++  });
++});
++
++describe("project pop-out workspace state & persistence", () => {
++  const alpha = makeProject("alpha", "Alpha");
++  const beta = makeProject("beta", "Beta");
++
++  it("adds deduplicated projects, updates title/thread, and persists snapshots", () => {
++    const { popout } = makeFakeProjectPopout({ key: "workspace:1", projects: [alpha] });
++    useThreadPopoutStore.setState({ projectPopouts: [popout] });
++
++    addProjectToPopout("workspace:1", beta);
++    addProjectToPopout("workspace:1", beta);
++    setProjectPopoutTitle("workspace:1", "  Core Services ");
++    setProjectPopoutActiveThread("workspace:1", makeThreadRef("thread-42"));
++
++    const updated = useThreadPopoutStore.getState().projectPopouts[0];
++    expect(updated?.projects.map((p) => p.projectKey)).toEqual(["alpha", "beta"]);
++    expect(updated?.customTitle).toBe("Core Services");
++    expect(updated?.threadRef?.threadId).toBe("thread-42");
++
++    const stored = JSON.parse(window.localStorage.getItem(ACTIVE_STORAGE_KEY) ?? "[]");
++    expect(stored).toHaveLength(1);
++    expect(stored[0]).toMatchObject({
++      id: "win:workspace:1",
++      customTitle: "Core Services",
++      lastThreadRef: { environmentId: "env-local", threadId: "thread-42" },
++    });
++    expect(stored[0].projects.map((p: PopoutProjectEntry) => p.projectKey)).toEqual([
++      "alpha",
++      "beta",
++    ]);
++  });
++
++  it("closes the pop-out window and clears storage when the last project is removed", () => {
++    const { popout, closeWindow, stopMirroringStyles } = makeFakeProjectPopout({
++      key: "workspace:2",
++      projects: [alpha, beta],
++    });
++    useThreadPopoutStore.setState({ projectPopouts: [popout], workingKey: "workspace:2" });
++
++    toggleProjectInPopout("workspace:2", beta);
++    expect(useThreadPopoutStore.getState().projectPopouts[0]?.projects).toHaveLength(1);
++    expect(closeWindow).not.toHaveBeenCalled();
++
++    removeProjectFromPopout("workspace:2", "alpha");
++    expect(useThreadPopoutStore.getState().projectPopouts).toHaveLength(0);
++    expect(useThreadPopoutStore.getState().workingKey).toBeNull();
++    expect(stopMirroringStyles).toHaveBeenCalledTimes(1);
++    expect(closeWindow).toHaveBeenCalledTimes(1);
++    expect(window.localStorage.getItem(ACTIVE_STORAGE_KEY)).toBeNull();
++  });
++
++  it("saves, updates in-place, and deletes workspace presets", () => {
++    const { popout } = makeFakeProjectPopout({
++      key: "workspace:3",
++      projects: [alpha],
++      customTitle: "Backend",
++    });
++    useThreadPopoutStore.setState({ projectPopouts: [popout] });
++
++    const created = saveProjectPopoutAsPreset("workspace:3");
++    expect(created).not.toBeNull();
++    expect(created?.name).toBe("Backend");
++    expect(useThreadPopoutStore.getState().presets).toHaveLength(1);
++    expect(useThreadPopoutStore.getState().projectPopouts[0]?.presetId).toBe(created?.id);
++
++    addProjectToPopout("workspace:3", beta);
++    setProjectPopoutTitle("workspace:3", "Full Stack");
++    const updated = saveProjectPopoutAsPreset("workspace:3");
++    expect(updated?.id).toBe(created?.id);
++    expect(updated?.name).toBe("Full Stack");
++    expect(updated?.projects.map((p) => p.projectKey)).toEqual(["alpha", "beta"]);
++    expect(useThreadPopoutStore.getState().presets).toHaveLength(1);
++
++    const persistedPresets = JSON.parse(window.localStorage.getItem(PRESETS_STORAGE_KEY) ?? "[]");
++    expect(persistedPresets).toHaveLength(1);
++    expect(persistedPresets[0].name).toBe("Full Stack");
++
++    deleteProjectPopoutPreset(created!.id);
++    expect(useThreadPopoutStore.getState().presets).toHaveLength(0);
++    expect(useThreadPopoutStore.getState().projectPopouts[0]?.presetId).toBeNull();
++    expect(window.localStorage.getItem(PRESETS_STORAGE_KEY)).toBeNull();
++  });
++
++  it("clamps and persists independent zoom for main and project pop-out windows", () => {
++    const { popout } = makeFakeProjectPopout({
++      key: "workspace:zoom",
++      projects: [beta, alpha],
++    });
++    useThreadPopoutStore.setState({ projectPopouts: [popout] });
++
++    setMainWindowZoom(1.25);
++    setPopoutZoom("workspace:zoom", 99);
++    expect(useThreadPopoutStore.getState().mainZoom).toBe(1.25);
++    expect(useThreadPopoutStore.getState().zoomByKey["workspace:zoom"]).toBe(POPOUT_ZOOM_MAX);
++
++    stepPopoutZoom("workspace:zoom", -10);
++    expect(useThreadPopoutStore.getState().zoomByKey["workspace:zoom"]).toBe(POPOUT_ZOOM_MIN);
++
++    setPopoutZoom("workspace:zoom", Number.NaN);
++    expect(useThreadPopoutStore.getState().zoomByKey["workspace:zoom"]).toBe(1);
++
++    setPopoutZoom("workspace:zoom", 1.3);
++    const savedZoom = JSON.parse(window.localStorage.getItem(ZOOM_STORAGE_KEY) ?? "{}");
++    expect(savedZoom.main).toBe(1.25);
++    // Project keys are sorted for stable persistence regardless of order.
++    expect(savedZoom["projects:alpha,beta"]).toBe(1.3);
++
++    resetPopoutZoom("workspace:zoom");
++    resetMainWindowZoom();
++    const afterReset = JSON.parse(window.localStorage.getItem(ZOOM_STORAGE_KEY) ?? "{}");
++    expect(afterReset.main).toBe(1);
++    expect(afterReset["projects:alpha,beta"]).toBeUndefined();
++
++    closeProjectPopoutByKey("workspace:zoom");
++    expect(useThreadPopoutStore.getState().zoomByKey["workspace:zoom"]).toBeUndefined();
++  });
++
++  it("preserves persisted project pop-outs in localStorage when closing all pop-outs on shutdown", async () => {
++    vi.resetModules();
++    const fresh = await import("./threadPopoutStore");
++    const { popout, closeWindow, stopMirroringStyles } = makeFakeProjectPopout({
++      key: "workspace:shutdown",
++      projects: [alpha],
++      customTitle: "Keep Me",
++    });
++    fresh.useThreadPopoutStore.setState({ projectPopouts: [popout] });
++    // Trigger initial persistence
++    fresh.setProjectPopoutTitle("workspace:shutdown", "Keep Me");
++    expect(window.localStorage.getItem(ACTIVE_STORAGE_KEY)).toContain("Keep Me");
++
++    fresh.closeAllThreadPopouts();
++    expect(fresh.useThreadPopoutStore.getState().projectPopouts).toHaveLength(0);
++    expect(stopMirroringStyles).toHaveBeenCalledTimes(1);
++    expect(closeWindow).toHaveBeenCalledTimes(1);
++    // Snapshot must remain intact across reload/shutdown!
++    const preserved = JSON.parse(window.localStorage.getItem(ACTIVE_STORAGE_KEY) ?? "[]");
++    expect(preserved).toHaveLength(1);
++    expect(preserved[0].customTitle).toBe("Keep Me");
++  });
++});
 diff --git a/apps/web/src/threadPopoutStore.ts b/apps/web/src/threadPopoutStore.ts
-index d99bf020..5823ce6b 100644
+index bdd1282e..58430925 100644
 --- a/apps/web/src/threadPopoutStore.ts
 +++ b/apps/web/src/threadPopoutStore.ts
 @@ -1,6 +1,6 @@
@@ -5451,8 +5732,8 @@ index d99bf020..5823ce6b 100644
 +  );
  }
  
- /**
-@@ -143,9 +899,23 @@ function windowControlsOverlayOf(view: Window | null): WindowControlsOverlay | u
+ let inputWindow: Window | null = typeof window === "undefined" ? null : window;
+@@ -176,9 +932,23 @@ function windowControlsOverlayOf(view: Window | null): WindowControlsOverlay | u
   * Copies this page's styles and root attributes into `child`, and keeps them current. The `wco`
   * class is the child's own: each window reports whether its native buttons cover its page.
   */
@@ -5477,7 +5758,7 @@ index d99bf020..5823ce6b 100644
    const syncHead = () => {
      const sources = document.head.querySelectorAll('style, link[rel="stylesheet"]');
      const live = new Set<Node>(sources);
-@@ -166,17 +936,19 @@ function mirrorDocumentStyles(child: Document): () => void {
+@@ -199,17 +969,19 @@ function mirrorDocumentStyles(child: Document): () => void {
    const syncRoot = () => {
      const source = document.documentElement;
      for (const name of child.documentElement.getAttributeNames()) {
@@ -5498,7 +5779,7 @@ index d99bf020..5823ce6b 100644
    const themeCopy = view ? new view.CSSStyleSheet() : null;
    const syncThemeCss = () => themeCopy?.replaceSync(readAppliedThemeCss());
    if (themeCopy) child.adoptedStyleSheets = [themeCopy];
-@@ -187,10 +959,19 @@ function mirrorDocumentStyles(child: Document): () => void {
+@@ -220,10 +992,19 @@ function mirrorDocumentStyles(child: Document): () => void {
    const rootObserver = new MutationObserver(syncRoot);
    rootObserver.observe(document.documentElement, { attributes: true });
    overlay?.addEventListener("geometrychange", syncRoot);
@@ -5518,7 +5799,7 @@ index d99bf020..5823ce6b 100644
      stopThemeCss();
    };
  }
-@@ -289,9 +1070,13 @@ export async function openThreadPopout(
+@@ -322,10 +1103,14 @@ export async function openThreadPopout(
      if (cancelled) return true;
      const child = window.open("about:blank", name, "popup");
      if (child === null) return false;
@@ -5528,12 +5809,13 @@ index d99bf020..5823ce6b 100644
 +    }));
      makeNodesWithThisDocument(child.document);
      trackPenPresses(child.document);
+     trackInputWindow(child);
 -    const stopMirroringDocument = mirrorDocumentStyles(child.document);
 +    const stopMirroringDocument = mirrorDocumentStyles(child.document, key);
      const stopTrackingWindowButtons = trackWindowButtons(child.document, name);
      const stopMirroringStyles = () => {
        stopMirroringDocument();
-@@ -326,7 +1111,7 @@ export async function openThreadPopout(
+@@ -360,7 +1145,7 @@ export async function openThreadPopout(
      // The user closing the window returns the thread to the main window.
      child.addEventListener("pagehide", () => closeThreadPopout(threadRef));
      watchMainWindowFocus();
@@ -5542,7 +5824,7 @@ index d99bf020..5823ce6b 100644
      // A new window opens in front, but the user can leave it while the chat loads.
      useThreadPopoutStore.setState((state) => ({
        popouts: [...state.popouts, popout],
-@@ -343,10 +1128,139 @@ export async function openThreadPopout(
+@@ -377,10 +1162,140 @@ export async function openThreadPopout(
    }
  }
  
@@ -5580,6 +5862,7 @@ index d99bf020..5823ce6b 100644
 +    }));
 +    makeNodesWithThisDocument(child.document);
 +    trackPenPresses(child.document);
++    trackInputWindow(child);
 +    const stopMirroringDocument = mirrorDocumentStyles(child.document, key);
 +    const stopTrackingWindowButtons = trackWindowButtons(child.document, name);
 +    const stopMirroringStyles = () => {
@@ -5683,7 +5966,7 @@ index d99bf020..5823ce6b 100644
  }
  
  /** Closes the thread's window, which returns the thread to the main window. */
-@@ -355,10 +1269,12 @@ export function closeThreadPopout(threadRef: ScopedThreadRef): void {
+@@ -389,10 +1304,12 @@ export function closeThreadPopout(threadRef: ScopedThreadRef): void {
    if (!popout) return;
    useThreadPopoutStore.setState((state) => {
      const { [popout.key]: _citation, ...citations } = state.citations;
