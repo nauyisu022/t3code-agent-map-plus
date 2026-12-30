@@ -781,7 +781,7 @@ index 00000000..f8d71177
 +  );
 +}
 diff --git a/apps/web/src/components/Sidebar.tsx b/apps/web/src/components/Sidebar.tsx
-index f72c2128..ac4f7e74 100644
+index f72c2128..5c150c5c 100644
 --- a/apps/web/src/components/Sidebar.tsx
 +++ b/apps/web/src/components/Sidebar.tsx
 @@ -160,6 +160,7 @@ import {
@@ -1276,6 +1276,15 @@ index f72c2128..ac4f7e74 100644
        <SidebarContent
          ref={sidebarContentRef}
          className={cn(
+@@ -3884,7 +4118,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+         )}
+         fixedHeader={
+           <SidebarGroup
+-            className="z-[1]"
++            className="z-[1] -mt-1.5 pt-0 pb-1"
+             onBlur={(event) => {
+               const next = event.relatedTarget;
+               if (
 @@ -3934,7 +4168,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                searchHighlight={searchHighlight}
                onClearSearch={clearThreadSearch}
@@ -1551,6 +1560,19 @@ index f72c2128..ac4f7e74 100644
      </SidebarFolderDrop>
    );
  }
+diff --git a/apps/web/src/components/SidebarStageBackdrop.tsx b/apps/web/src/components/SidebarStageBackdrop.tsx
+index 1e34bc2e..7f986b1c 100644
+--- a/apps/web/src/components/SidebarStageBackdrop.tsx
++++ b/apps/web/src/components/SidebarStageBackdrop.tsx
+@@ -57,7 +57,7 @@ export function SidebarStageBackdrop({ variant }: { variant: SidebarStageBackdro
+   return (
+     <div
+       aria-hidden
+-      className="sidebar-stage-backdrop pointer-events-none absolute inset-x-0 top-0 z-0 h-20 select-none overflow-hidden"
++      className="sidebar-stage-backdrop pointer-events-none absolute inset-x-0 top-0 z-0 h-14 select-none overflow-hidden"
+     >
+       <StageBackdropArt variant={variant} />
+     </div>
 diff --git a/apps/web/src/components/ThreadPopoutHost.tsx b/apps/web/src/components/ThreadPopoutHost.tsx
 index 74b453b9..d85f4bec 100644
 --- a/apps/web/src/components/ThreadPopoutHost.tsx
@@ -1873,7 +1895,7 @@ index 4868c8c9..9e96fcd1 100644
                  <span className="flex shrink-0 items-center gap-1 text-2xs tabular-nums text-muted-foreground">
                    <span
 diff --git a/apps/web/src/components/sidebar/SidebarChrome.tsx b/apps/web/src/components/sidebar/SidebarChrome.tsx
-index ad171932..72808860 100644
+index ad171932..05184b43 100644
 --- a/apps/web/src/components/sidebar/SidebarChrome.tsx
 +++ b/apps/web/src/components/sidebar/SidebarChrome.tsx
 @@ -1,28 +1,75 @@
@@ -2119,7 +2141,7 @@ index ad171932..72808860 100644
 +  const headingLabel = isZh ? `活跃任务 · ${totalActive}` : `Active · ${totalActive}`;
 +
 +  return (
-+    <div className="am-focus-tray mt-1.5 flex flex-col gap-0.5 rounded-lg p-1.5 text-xs">
++    <div className="am-focus-tray mt-1 flex flex-col gap-0.5 rounded-lg p-1.5 text-xs">
 +      <button
 +        type="button"
 +        aria-expanded={!collapsed}
