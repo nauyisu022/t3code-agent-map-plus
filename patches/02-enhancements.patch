@@ -4896,7 +4896,7 @@ index 00000000..6dc586c3
 +  });
 +});
 diff --git a/apps/web/src/threadPopoutStore.ts b/apps/web/src/threadPopoutStore.ts
-index bdd1282e..58430925 100644
+index bdd1282e..c9311aab 100644
 --- a/apps/web/src/threadPopoutStore.ts
 +++ b/apps/web/src/threadPopoutStore.ts
 @@ -1,6 +1,6 @@
@@ -5733,7 +5733,18 @@ index bdd1282e..58430925 100644
  }
  
  let inputWindow: Window | null = typeof window === "undefined" ? null : window;
-@@ -176,9 +932,23 @@ function windowControlsOverlayOf(view: Window | null): WindowControlsOverlay | u
+@@ -127,7 +883,9 @@ function trackInputWindow(view: Window): void {
+   }
+ }
+ 
+-if (typeof window !== "undefined") trackInputWindow(window);
++if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
++  trackInputWindow(window);
++}
+ 
+ /** Runs `listener` when the user presses or types in another window than the last time. */
+ export function onInputWindowChange(listener: () => void): () => void {
+@@ -176,9 +934,23 @@ function windowControlsOverlayOf(view: Window | null): WindowControlsOverlay | u
   * Copies this page's styles and root attributes into `child`, and keeps them current. The `wco`
   * class is the child's own: each window reports whether its native buttons cover its page.
   */
@@ -5758,7 +5769,7 @@ index bdd1282e..58430925 100644
    const syncHead = () => {
      const sources = document.head.querySelectorAll('style, link[rel="stylesheet"]');
      const live = new Set<Node>(sources);
-@@ -199,17 +969,19 @@ function mirrorDocumentStyles(child: Document): () => void {
+@@ -199,17 +971,19 @@ function mirrorDocumentStyles(child: Document): () => void {
    const syncRoot = () => {
      const source = document.documentElement;
      for (const name of child.documentElement.getAttributeNames()) {
@@ -5779,7 +5790,7 @@ index bdd1282e..58430925 100644
    const themeCopy = view ? new view.CSSStyleSheet() : null;
    const syncThemeCss = () => themeCopy?.replaceSync(readAppliedThemeCss());
    if (themeCopy) child.adoptedStyleSheets = [themeCopy];
-@@ -220,10 +992,19 @@ function mirrorDocumentStyles(child: Document): () => void {
+@@ -220,10 +994,19 @@ function mirrorDocumentStyles(child: Document): () => void {
    const rootObserver = new MutationObserver(syncRoot);
    rootObserver.observe(document.documentElement, { attributes: true });
    overlay?.addEventListener("geometrychange", syncRoot);
@@ -5799,7 +5810,7 @@ index bdd1282e..58430925 100644
      stopThemeCss();
    };
  }
-@@ -322,10 +1103,14 @@ export async function openThreadPopout(
+@@ -322,10 +1105,14 @@ export async function openThreadPopout(
      if (cancelled) return true;
      const child = window.open("about:blank", name, "popup");
      if (child === null) return false;
@@ -5815,7 +5826,7 @@ index bdd1282e..58430925 100644
      const stopTrackingWindowButtons = trackWindowButtons(child.document, name);
      const stopMirroringStyles = () => {
        stopMirroringDocument();
-@@ -360,7 +1145,7 @@ export async function openThreadPopout(
+@@ -360,7 +1147,7 @@ export async function openThreadPopout(
      // The user closing the window returns the thread to the main window.
      child.addEventListener("pagehide", () => closeThreadPopout(threadRef));
      watchMainWindowFocus();
@@ -5824,7 +5835,7 @@ index bdd1282e..58430925 100644
      // A new window opens in front, but the user can leave it while the chat loads.
      useThreadPopoutStore.setState((state) => ({
        popouts: [...state.popouts, popout],
-@@ -377,10 +1162,140 @@ export async function openThreadPopout(
+@@ -377,10 +1164,140 @@ export async function openThreadPopout(
    }
  }
  
@@ -5966,7 +5977,7 @@ index bdd1282e..58430925 100644
  }
  
  /** Closes the thread's window, which returns the thread to the main window. */
-@@ -389,10 +1304,12 @@ export function closeThreadPopout(threadRef: ScopedThreadRef): void {
+@@ -389,10 +1306,12 @@ export function closeThreadPopout(threadRef: ScopedThreadRef): void {
    if (!popout) return;
    useThreadPopoutStore.setState((state) => {
      const { [popout.key]: _citation, ...citations } = state.citations;
