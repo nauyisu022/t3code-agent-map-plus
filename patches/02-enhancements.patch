@@ -1669,10 +1669,10 @@ index 74b453b9..d85f4bec 100644
  
  /** What the main window shows for a thread that is open in its own window. */
 diff --git a/apps/web/src/components/chat/SideThreadPane.tsx b/apps/web/src/components/chat/SideThreadPane.tsx
-index 4868c8c9..79327816 100644
+index 4868c8c9..80faf145 100644
 --- a/apps/web/src/components/chat/SideThreadPane.tsx
 +++ b/apps/web/src/components/chat/SideThreadPane.tsx
-@@ -16,17 +16,29 @@ import {
+@@ -16,17 +16,32 @@ import {
  import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
  import type { ScopedThreadRef } from "@t3tools/contracts/environment";
  import { isOrchestrationV2WorkActive } from "@t3tools/contracts/orchestrationV2";
@@ -1685,6 +1685,9 @@ index 4868c8c9..79327816 100644
 +  ArrowLeftIcon,
 +  ArrowUpRightIcon,
 +  CheckIcon,
++  EllipsisIcon,
++  FolderGit2Icon,
++  GitBranchIcon,
 +  Link2Icon,
 +  SquareIcon,
 +  Trash2Icon,
@@ -1703,7 +1706,7 @@ index 4868c8c9..79327816 100644
  import type { SideChatParentPanel } from "../../lib/sideChatPane";
  import { readLocalApi } from "../../localApi";
  import {
-@@ -36,6 +48,7 @@ import {
+@@ -36,6 +51,7 @@ import {
    useRightPanelStore,
  } from "../../rightPanelStore";
  import { useQuietThreadProjection, useQuietThreadShell } from "../../state/entities";
@@ -1711,7 +1714,17 @@ index 4868c8c9..79327816 100644
  import { providersIgnoringCheckedAtAtom } from "../../state/server";
  import { orchestrationEnvironment } from "../../state/orchestration";
  import { useEnvironmentScope } from "../../state/session";
-@@ -218,6 +231,7 @@ export default function SideThreadPane(props: {
+@@ -52,7 +68,9 @@ import { textDirection } from "../../textDirection";
+ import ChatView from "../ChatView";
+ import { PoppedOutThreadState } from "../ThreadPopoutHost";
+ import { Button } from "../ui/button";
++import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
+ import { Spinner } from "../ui/spinner";
++import { formatWorktreePathForDisplay } from "../../worktreeCleanup";
+ import { toastManager } from "../ui/toast";
+ import { AgentElapsed } from "./AgentElapsed";
+ import { BackgroundThreadContext } from "./backgroundThread";
+@@ -218,6 +236,7 @@ export default function SideThreadPane(props: {
      orchestrationEnvironment.stopWorkflow.permissionAtom(parentRef.environmentId),
    );
    const deleteThread = useAtomCommand(threadEnvironment.delete, { reportFailure: false });
@@ -1719,47 +1732,56 @@ index 4868c8c9..79327816 100644
    const interruptTurn = useAtomCommand(threadEnvironment.interruptTurn, { reportFailure: false });
    const stopWorkflowCommand = useAtomCommand(orchestrationEnvironment.stopWorkflow, {
      reportFailure: false,
-@@ -374,10 +388,16 @@ export default function SideThreadPane(props: {
-       className="flex h-full min-h-0 flex-col outline-none"
-     >
-       {isSideChat ? (
--        <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border pr-1 pl-3">
-+        <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-border pr-1 pl-3">
+@@ -378,6 +397,36 @@ export default function SideThreadPane(props: {
            <h2 className="min-w-0 flex-1 truncate text-xs font-medium" dir={textDirection(title)}>
              {title}
            </h2>
-+          <ThreadCheckoutBadge
-+            branch={shell?.branch ?? null}
-+            worktreePath={shell?.worktreePath ?? null}
-+            maxWidthClassName="max-w-[9rem]"
-+            side="bottom"
-+          />
++          {shell?.worktreePath?.trim() ? (
++            <SharedTooltipTrigger
++              render={
++                <span
++                  role="img"
++                  aria-label={shell.branch ?? shell.worktreePath}
++                  className="inline-flex size-5 shrink-0 items-center justify-center text-info-foreground/85"
++                >
++                  <FolderGit2Icon className="size-3.5" />
++                </span>
++              }
++              label={
++                <span className="flex max-w-64 flex-col gap-1 text-left">
++                  {shell.branch ? (
++                    <span className="flex min-w-0 items-center gap-1.5" dir="ltr">
++                      <GitBranchIcon aria-hidden className="size-3 shrink-0 opacity-75" />
++                      <span className="truncate font-mono text-[0.71875rem]">{shell.branch}</span>
++                    </span>
++                  ) : null}
++                  <span className="flex min-w-0 items-center gap-1.5" dir="ltr">
++                    <FolderGit2Icon aria-hidden className="size-3 shrink-0 opacity-75" />
++                    <span className="truncate font-mono text-[0.71875rem]">
++                      {formatWorktreePathForDisplay(shell.worktreePath)}
++                    </span>
++                  </span>
++                </span>
++              }
++              side="bottom"
++            />
++          ) : null}
            <SharedTooltipTrigger
              render={
                <Button
-@@ -396,6 +416,40 @@ export default function SideThreadPane(props: {
+@@ -396,15 +445,79 @@ export default function SideThreadPane(props: {
              }
              side="bottom"
            />
-+          <SharedTooltipTrigger
-+            render={
-+              <Button
-+                variant="ghost"
-+                size="icon-xs"
-+                aria-label={gt`Copy link`}
-+                onClick={() =>
-+                  void copyThreadReference(
-+                    threadChipCopyTarget(threadRef, title, configuredHostedAppUrl(), m),
-+                    { notifySuccess: true },
-+                  )
-+                }
-+              >
-+                <Link2Icon />
-+              </Button>
-+            }
-+            label={gt`Copy link`}
-+            side="bottom"
-+          />
+-          <Button
+-            variant="ghost"
+-            size="icon-xs"
+-            aria-label={gt`Delete side chat`}
+-            disabled={!canOperate || shell === null || deleting}
+-            onClick={() => void deleteSideChat()}
+-          >
+-            <Trash2Icon />
+-          </Button>
 +          <SharedTooltipTrigger
 +            render={
 +              <Button
@@ -1775,10 +1797,68 @@ index 4868c8c9..79327816 100644
 +            label={gt`Settle thread`}
 +            side="bottom"
 +          />
++          <Menu>
++            <MenuTrigger
++              render={
++                <Button variant="ghost" size="icon-xs" aria-label={gt`More actions`}>
++                  <EllipsisIcon />
++                </Button>
++              }
++            />
++            <MenuPopup align="end" sideOffset={4} className="w-52">
++              {shell?.branch || shell?.worktreePath?.trim() ? (
++                <>
++                  <div className="flex flex-col gap-0.5 px-2.5 py-1.5 text-[0.6875rem] text-muted-foreground">
++                    {shell.branch ? (
++                      <span className="flex min-w-0 items-center gap-1.5 font-mono" dir="ltr">
++                        <GitBranchIcon aria-hidden className="size-3 shrink-0 opacity-75" />
++                        <span className="truncate">{shell.branch}</span>
++                      </span>
++                    ) : null}
++                    {shell.worktreePath?.trim() ? (
++                      <span className="flex min-w-0 items-center gap-1.5 font-mono" dir="ltr">
++                        <FolderGit2Icon aria-hidden className="size-3 shrink-0 opacity-75" />
++                        <span className="truncate">
++                          {formatWorktreePathForDisplay(shell.worktreePath)}
++                        </span>
++                      </span>
++                    ) : null}
++                  </div>
++                  <MenuSeparator />
++                </>
++              ) : null}
++              <MenuItem
++                onClick={() =>
++                  void copyThreadReference(
++                    threadChipCopyTarget(threadRef, title, configuredHostedAppUrl(), m),
++                    { notifySuccess: true },
++                  )
++                }
++              >
++                <Link2Icon className="size-3.5" />
++                <span>{gt`Copy link`}</span>
++              </MenuItem>
++              {props.onOpenInMainView && thread !== null ? (
++                <MenuItem onClick={props.onOpenInMainView}>
++                  <ArrowUpRightIcon className="size-3.5" />
++                  <span>{gt`Open in main view`}</span>
++                </MenuItem>
++              ) : null}
++              <MenuSeparator />
++              <MenuItem
++                variant="destructive"
++                disabled={!canOperate || shell === null || deleting}
++                onClick={() => void deleteSideChat()}
++              >
++                <Trash2Icon className="size-3.5" />
++                <span>{gt`Delete side chat`}</span>
++              </MenuItem>
++            </MenuPopup>
++          </Menu>
            <Button
              variant="ghost"
              size="icon-xs"
-@@ -429,6 +483,12 @@ export default function SideThreadPane(props: {
+@@ -429,6 +542,12 @@ export default function SideThreadPane(props: {
            }
            trailing={
              <>
@@ -1792,7 +1872,7 @@ index 4868c8c9..79327816 100644
                  <span className="flex shrink-0 items-center gap-1 text-2xs tabular-nums text-muted-foreground">
                    <span
 diff --git a/apps/web/src/components/sidebar/SidebarChrome.tsx b/apps/web/src/components/sidebar/SidebarChrome.tsx
-index ad171932..7fcaff91 100644
+index ad171932..0ec9ba2d 100644
 --- a/apps/web/src/components/sidebar/SidebarChrome.tsx
 +++ b/apps/web/src/components/sidebar/SidebarChrome.tsx
 @@ -1,28 +1,65 @@
@@ -1928,7 +2008,7 @@ index ad171932..7fcaff91 100644
            <div className="ml-1 flex h-7 items-center">
              <Badge data-environment-identification="pill" size="sm" variant="secondary">
                {pillLabel}
-@@ -108,6 +173,414 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
+@@ -108,6 +173,424 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
    );
  });
  
@@ -1996,37 +2076,32 @@ index ad171932..7fcaff91 100644
 +      </span>
 +    );
 +
++  const hasActivity = running.length > 0 || needsYou.length > 0;
++
 +  return (
-+    <div className="am-status-strip mt-1 flex items-center gap-1.5 px-1.5 text-xs tabular-nums">
-+      <SharedTooltipTrigger
-+        render={
-+          <button
-+            type="button"
-+            onClick={() => jumpToNext(running)}
-+            disabled={running.length === 0}
-+            aria-label={`${workingLabel}: ${running.length}`}
-+            className={cn(
-+              "inline-flex h-6 items-center gap-1.5 rounded-full px-2 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-+              running.length > 0
-+                ? "am-running-pill-active cursor-pointer"
-+                : "am-running-pill-idle cursor-default",
-+            )}
++    <div className="am-status-strip mt-1 flex min-h-6 items-center gap-1.5 px-1.5 text-xs tabular-nums">
++      {running.length > 0 ? (
++        <SharedTooltipTrigger
++          render={
++            <button
++              type="button"
++              onClick={() => jumpToNext(running)}
++              aria-label={`${workingLabel}: ${running.length}`}
++              className="am-running-pill-active inline-flex h-5.5 cursor-pointer items-center gap-1.5 rounded-full px-2 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring"
++            />
++          }
++          label={renderListTooltip(`${workingLabel}: ${running.length}`, running)}
++          side="bottom"
++        >
++          <span
++            aria-hidden
++            className="size-1.5 shrink-0 rounded-full bg-info-foreground am-pulse-dot"
 +          />
-+        }
-+        label={renderListTooltip(`${workingLabel}: ${running.length}`, running)}
-+        side="bottom"
-+      >
-+        <span
-+          aria-hidden
-+          className={cn(
-+            "size-1.5 shrink-0 rounded-full",
-+            running.length > 0 ? "bg-info-foreground am-pulse-dot" : "bg-muted-foreground/45",
-+          )}
-+        />
-+        <span>
-+          {workingLabel} {running.length}
-+        </span>
-+      </SharedTooltipTrigger>
++          <span>
++            {workingLabel} {running.length}
++          </span>
++        </SharedTooltipTrigger>
++      ) : null}
 +      {needsYou.length > 0 ? (
 +        <SharedTooltipTrigger
 +          render={
@@ -2034,7 +2109,7 @@ index ad171932..7fcaff91 100644
 +              type="button"
 +              onClick={() => jumpToNext(needsYou)}
 +              aria-label={`${needsYouLabel}: ${needsYou.length}`}
-+              className="am-running-pill-needs inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-full px-2 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring"
++              className="am-running-pill-needs inline-flex h-5.5 cursor-pointer items-center gap-1.5 rounded-full px-2 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring"
 +            />
 +          }
 +          label={renderListTooltip(`${needsYouLabel}: ${needsYou.length}`, needsYou)}
@@ -2046,19 +2121,20 @@ index ad171932..7fcaff91 100644
 +          </span>
 +        </SharedTooltipTrigger>
 +      ) : null}
++      {!hasActivity ? (
++        <span className="px-0.5 text-xs text-sidebar-muted-foreground">
++          {totalLabel} {totalCount}
++        </span>
++      ) : null}
 +      <span className="ml-auto flex items-center gap-1.5 text-xs text-sidebar-muted-foreground">
 +        {memberProjectKeys === undefined && threadPopoutsSupported ? (
 +          <WorkspacePopoutsMenu isZh={gt`Copy path` === "复制路径"} />
 +        ) : null}
-+        <span>
-+          {totalLabel} {totalCount}
-+        </span>
++        {hasActivity ? (
++          <span title={`${totalLabel} ${totalCount}`}>{totalCount}</span>
++        ) : null}
 +      </span>
-+      {popoutWorkspace ? (
-+        <PopoutZoomControl popoutKey={popoutWorkspace.key} />
-+      ) : threadPopoutsSupported ? (
-+        <MainZoomBadge />
-+      ) : null}
++      {!popoutWorkspace && threadPopoutsSupported ? <MainZoomBadge /> : null}
 +    </div>
 +  );
 +}
@@ -2292,7 +2368,13 @@ index ad171932..7fcaff91 100644
 +  );
 +}
 +
-+function PopoutZoomControl({ popoutKey }: { popoutKey: string }) {
++function PopoutZoomControl({
++  popoutKey,
++  onBackdrop = false,
++}: {
++  popoutKey: string;
++  onBackdrop?: boolean;
++}) {
 +  const gt = useGT();
 +  const isZh = gt`Copy path` === "复制路径";
 +  const zoom = usePopoutZoom(popoutKey);
@@ -2305,7 +2387,15 @@ index ad171932..7fcaff91 100644
 +      side="bottom"
 +      label={shortcutHint}
 +      render={
-+        <span className="inline-flex h-5 shrink-0 items-center gap-0.5 rounded-full bg-sidebar-foreground/[0.05] px-1 text-[0.6875rem] tabular-nums text-sidebar-muted-foreground" />
++        <span
++          className={cn(
++            "group/zoom inline-flex h-5 shrink-0 items-center gap-0.5 rounded-md px-1 text-[0.6875rem] tabular-nums [-webkit-app-region:no-drag] transition-opacity",
++            onBackdrop
++              ? "text-white/80 hover:bg-white/12"
++              : "text-sidebar-muted-foreground hover:bg-sidebar-row-hover",
++            pct === 100 && "opacity-65 hover:opacity-100",
++          )}
++        />
 +      }
 +    >
 +      <button
@@ -2313,7 +2403,7 @@ index ad171932..7fcaff91 100644
 +        disabled={zoom <= POPOUT_ZOOM_MIN + 0.001}
 +        aria-label={isZh ? "缩小独立窗口" : "Zoom out pop-out window"}
 +        onClick={() => stepPopoutZoom(popoutKey, -POPOUT_ZOOM_STEP)}
-+        className="inline-flex size-4 cursor-pointer items-center justify-center rounded-full outline-none hover:bg-sidebar-row-hover hover:text-foreground disabled:cursor-default disabled:opacity-35"
++        className="inline-flex size-3.5 cursor-pointer items-center justify-center rounded outline-none hover:text-foreground disabled:cursor-default disabled:opacity-35"
 +      >
 +        <MinusIcon className="size-2.5" />
 +      </button>
@@ -2323,7 +2413,7 @@ index ad171932..7fcaff91 100644
 +        onClick={() => resetPopoutZoom(popoutKey)}
 +        className={cn(
 +          "min-w-7 cursor-pointer rounded px-0.5 text-center font-medium outline-none hover:text-foreground",
-+          pct !== 100 && "text-sidebar-foreground",
++          pct !== 100 && (onBackdrop ? "text-white" : "text-sidebar-foreground"),
 +        )}
 +      >
 +        {pct}%
@@ -2333,7 +2423,7 @@ index ad171932..7fcaff91 100644
 +        disabled={zoom >= POPOUT_ZOOM_MAX - 0.001}
 +        aria-label={isZh ? "放大独立窗口" : "Zoom in pop-out window"}
 +        onClick={() => stepPopoutZoom(popoutKey, POPOUT_ZOOM_STEP)}
-+        className="inline-flex size-4 cursor-pointer items-center justify-center rounded-full outline-none hover:bg-sidebar-row-hover hover:text-foreground disabled:cursor-default disabled:opacity-35"
++        className="inline-flex size-3.5 cursor-pointer items-center justify-center rounded outline-none hover:text-foreground disabled:cursor-default disabled:opacity-35"
 +      >
 +        <PlusIcon className="size-2.5" />
 +      </button>
@@ -2343,7 +2433,7 @@ index ad171932..7fcaff91 100644
  export function SidebarBrandWidthProbe({
    isElectron,
    onWidthChange,
-@@ -179,6 +652,151 @@ function HistoryNavigationButton({
+@@ -179,6 +662,153 @@ function HistoryNavigationButton({
    );
  }
  
@@ -2453,6 +2543,8 @@ index ad171932..7fcaff91 100644
 +        <span className="min-w-0 truncate text-sm font-medium tracking-tight">{label}</span>
 +      </SharedTooltipTrigger>
 +
++      <PopoutZoomControl popoutKey={popout.key} onBackdrop={onBackdrop} />
++
 +      <SharedTooltipTrigger
 +        side="bottom"
 +        label={
@@ -2495,7 +2587,7 @@ index ad171932..7fcaff91 100644
  function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
    const gt = useGT();
    const router = useRouter();
-@@ -202,7 +820,7 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
+@@ -202,7 +832,7 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
    );
  }
  
@@ -2504,7 +2596,7 @@ index ad171932..7fcaff91 100644
    return (
      <span className="inline-flex min-w-0 items-baseline gap-1 text-sm font-medium tracking-tight">
        <T3Wordmark aria-hidden className="size-3.5 shrink-0 self-center" />
-@@ -210,14 +828,6 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
+@@ -210,14 +840,6 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
          {/* oxlint-disable-next-line t3code/no-untranslated-copy -- build name */}
          {"Agent Map"}
        </span>
@@ -2520,7 +2612,7 @@ index ad171932..7fcaff91 100644
    );
  }
 diff --git a/apps/web/src/components/sidebar/SidebarNestedSubagents.tsx b/apps/web/src/components/sidebar/SidebarNestedSubagents.tsx
-index 81ab3cfc..06f2c136 100644
+index 81ab3cfc..e4309815 100644
 --- a/apps/web/src/components/sidebar/SidebarNestedSubagents.tsx
 +++ b/apps/web/src/components/sidebar/SidebarNestedSubagents.tsx
 @@ -1,13 +1,17 @@
@@ -2542,7 +2634,7 @@ index 81ab3cfc..06f2c136 100644
  import {
    BotIcon,
    CheckIcon,
-@@ -16,27 +20,127 @@ import {
+@@ -16,27 +20,132 @@ import {
    CircleCheckIcon,
    CircleDashedIcon,
    CircleDotDashedIcon,
@@ -2622,44 +2714,49 @@ index 81ab3cfc..06f2c136 100644
 +  );
 +}
 +
-+/** Compact branch/worktree indicator shared across main rows, child rows, and right-pane headers. */
++function isDefaultBranchName(branch: string | null): boolean {
++  if (!branch) return false;
++  const normalized = branch.trim().toLowerCase();
++  return normalized === "main" || normalized === "master";
++}
++
++/** Compact borderless branch/worktree tag shared across main rows, child rows, and right-pane headers. */
 +export function ThreadCheckoutBadge({
 +  branch,
 +  worktreePath,
-+  maxWidthClassName = "max-w-[5.5rem]",
++  maxWidthClassName = "max-w-[4.5rem]",
 +  side = "top",
 +  showTooltip = true,
++  hideDefaultBranch = false,
 +}: {
 +  readonly branch: string | null;
 +  readonly worktreePath: string | null;
 +  readonly maxWidthClassName?: string | undefined;
 +  readonly side?: "top" | "bottom" | "right" | undefined;
 +  readonly showTooltip?: boolean | undefined;
++  readonly hideDefaultBranch?: boolean | undefined;
 +}) {
 +  const wt = worktreePath?.trim() || null;
 +  if (!branch && !wt) return null;
++  if (hideDefaultBranch && !wt && isDefaultBranchName(branch)) return null;
 +  const text = branch ?? (wt ? checkoutWorktreeLeaf(wt) : "");
-+  const pill = (
++  const tag = (
 +    <span
 +      dir="ltr"
 +      className={cn(
-+        "am-checkout-badge inline-flex min-w-0 shrink items-center gap-1 rounded-full px-1.5 py-0.5 font-mono text-[0.65625rem] leading-none",
++        "am-checkout-badge inline-flex min-w-0 shrink items-center gap-0.5 px-0.5 font-mono text-[0.65625rem] leading-none",
 +        wt ? "am-checkout-worktree" : "am-checkout-branch",
 +        maxWidthClassName,
 +      )}
 +    >
-+      {wt ? (
-+        <FolderGit2Icon aria-hidden className="size-2.5 shrink-0" />
-+      ) : (
-+        <GitBranchIcon aria-hidden className="size-2.5 shrink-0" />
-+      )}
++      {wt ? <FolderGit2Icon aria-hidden className="size-2.5 shrink-0" /> : null}
 +      <span className="min-w-0 truncate">{text}</span>
 +    </span>
 +  );
-+  if (!showTooltip) return pill;
++  if (!showTooltip) return tag;
 +  return (
 +    <SharedTooltipTrigger
-+      render={pill}
++      render={tag}
 +      label={<CheckoutTooltipBody branch={branch} worktreePath={wt} />}
 +      side={side}
 +    />
@@ -2674,7 +2771,7 @@ index 81ab3cfc..06f2c136 100644
  
  // ponytail: fixed cap of 3 subagents, like @nathanclark's design; make it a setting if asked.
  const VISIBLE = 3;
-@@ -56,6 +160,19 @@ const AgentTrees = Schema.Struct({
+@@ -56,6 +165,19 @@ const AgentTrees = Schema.Struct({
  type AgentTrees = typeof AgentTrees.Type;
  const DEFAULT_AGENT_TREES: AgentTrees = { all: null, byKey: {} };
  
@@ -2694,7 +2791,7 @@ index 81ab3cfc..06f2c136 100644
  export function setAllAgentTreesExpanded(expanded: boolean) {
    writeLocalStorageValue(
      AGENT_TREES_KEY,
-@@ -65,6 +182,67 @@ export function setAllAgentTreesExpanded(expanded: boolean) {
+@@ -65,6 +187,67 @@ export function setAllAgentTreesExpanded(expanded: boolean) {
    );
  }
  
@@ -2762,7 +2859,7 @@ index 81ab3cfc..06f2c136 100644
  interface ChildNode<T> {
    readonly shell: T;
    readonly children: ReadonlyArray<ChildNode<T>>;
-@@ -113,7 +291,14 @@ export function openSideChatsUnder<
+@@ -113,7 +296,14 @@ export function openSideChatsUnder<
  }
  
  function useAgentTrees() {
@@ -2778,7 +2875,7 @@ index 81ab3cfc..06f2c136 100644
    return {
      /** Until the user chooses, a list is open while it has something that is not settled. */
      isOpen: (key: string, nodes: ReadonlyArray<ChildNode<unknown>>) =>
-@@ -136,14 +321,21 @@ function ChildrenToggle(props: {
+@@ -136,14 +326,21 @@ function ChildrenToggle(props: {
    readonly expanded: boolean;
    readonly onToggle: () => void;
    readonly className?: string | undefined;
@@ -2801,7 +2898,7 @@ index 81ab3cfc..06f2c136 100644
        onClick={(event) => {
          // Inside a session row, a click would also open the session.
          event.stopPropagation();
-@@ -151,14 +343,54 @@ function ChildrenToggle(props: {
+@@ -151,14 +348,48 @@ function ChildrenToggle(props: {
        }}
        className={cn(
          "absolute inset-y-0 start-0 z-20 flex w-4 cursor-pointer items-center rounded-md text-icon-muted outline-none hover:bg-sidebar-row-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
@@ -2814,12 +2911,6 @@ index 81ab3cfc..06f2c136 100644
 +        aria-hidden
 +        className={cn("size-3 transition-transform", !props.expanded && "-rotate-90")}
 +      />
-+      {!props.expanded && status !== null ? (
-+        <span
-+          aria-hidden
-+          className={cn("am-dot", status === "needs-you" ? "am-dot-needs" : "am-dot-working")}
-+        />
-+      ) : null}
      </button>
    );
  }
@@ -2857,7 +2948,7 @@ index 81ab3cfc..06f2c136 100644
  /** The chevron on a session row. Sessions without side chats or subagents have none. */
  export function SidebarSubagentsToggle({
    threadRef,
-@@ -174,6 +406,7 @@ export function SidebarSubagentsToggle({
+@@ -174,6 +405,7 @@ export function SidebarSubagentsToggle({
    if (nodes.length === 0) return null;
    const threadKey = scopedThreadKey(threadRef);
    const expanded = isOpen(threadKey, nodes);
@@ -2865,7 +2956,7 @@ index 81ab3cfc..06f2c136 100644
    return (
      <ChildrenToggle
        rowId={threadKey}
-@@ -181,6 +414,8 @@ export function SidebarSubagentsToggle({
+@@ -181,6 +413,8 @@ export function SidebarSubagentsToggle({
        expanded={expanded}
        onToggle={() => setExpanded(threadKey, !expanded)}
        className={className}
@@ -2874,7 +2965,7 @@ index 81ab3cfc..06f2c136 100644
      />
    );
  }
-@@ -191,10 +426,24 @@ export function SidebarSubagentsToggle({
+@@ -191,10 +425,24 @@ export function SidebarSubagentsToggle({
   */
  export function SidebarNestedSubagents({
    threadRef,
@@ -2899,7 +2990,7 @@ index 81ab3cfc..06f2c136 100644
  }) {
    const { isOpen } = useAgentTrees();
    const nodes = childThreadTree(threadRef.threadId, useChildThreadFamily(threadRef));
-@@ -205,8 +454,13 @@ export function SidebarNestedSubagents({
+@@ -205,8 +453,13 @@ export function SidebarNestedSubagents({
        nodes={nodes}
        ownerKey={threadKey}
        parentRow={threadKey}
@@ -2913,7 +3004,7 @@ index 81ab3cfc..06f2c136 100644
      />
    );
  }
-@@ -217,12 +471,30 @@ interface ChildListProps {
+@@ -217,12 +470,30 @@ interface ChildListProps {
    readonly ownerKey: string;
    /** The sidebar row these rows sit under, for arrow keys. */
    readonly parentRow: string;
@@ -2945,7 +3036,7 @@ index 81ab3cfc..06f2c136 100644
    const gt = useGT();
    const { isChosen } = useAgentTrees();
    const [settledOpen, setSettledOpen] = useState(false);
-@@ -231,13 +503,18 @@ function ChildList({ nodes, ownerKey, parentRow, inSettled, onSetSettled }: Chil
+@@ -231,13 +502,18 @@ function ChildList({ nodes, ownerKey, parentRow, inSettled, onSetSettled }: Chil
    const sideChats = current.filter((node) => node.shell.lineage.sideChat === true).length;
    const settledRow = `${parentRow}:settled`;
    return (
@@ -2965,7 +3056,7 @@ index 81ab3cfc..06f2c136 100644
        />
        {settled.length > 0 ? (
          <li>
-@@ -255,13 +532,18 @@ function ChildList({ nodes, ownerKey, parentRow, inSettled, onSetSettled }: Chil
+@@ -255,13 +531,18 @@ function ChildList({ nodes, ownerKey, parentRow, inSettled, onSetSettled }: Chil
              <span>{gt`${{ count: settled.length }} settled`}</span>
            </button>
            {settledOpen ? (
@@ -2985,7 +3076,7 @@ index 81ab3cfc..06f2c136 100644
                />
              </ul>
            ) : null}
-@@ -276,8 +558,15 @@ function ChildRows(props: {
+@@ -276,8 +557,15 @@ function ChildRows(props: {
    /** Rows shown before the user asks for more. */
    readonly first: number;
    readonly parentRow: string;
@@ -3001,7 +3092,7 @@ index 81ab3cfc..06f2c136 100644
  }) {
    const gt = useGT();
    const [extra, setExtra] = useState(0);
-@@ -285,13 +574,23 @@ function ChildRows(props: {
+@@ -285,13 +573,23 @@ function ChildRows(props: {
    const hidden = props.nodes.length - shown.length;
    return (
      <>
@@ -3026,7 +3117,7 @@ index 81ab3cfc..06f2c136 100644
          />
        ))}
        {hidden > 0 ? (
-@@ -311,56 +610,179 @@ function ChildRows(props: {
+@@ -311,56 +609,179 @@ function ChildRows(props: {
    );
  }
  
@@ -3222,7 +3313,7 @@ index 81ab3cfc..06f2c136 100644
          )}
        >
          {children.length > 0 ? (
-@@ -371,41 +793,63 @@ function ChildRow({
+@@ -371,41 +792,63 @@ function ChildRow({
              onToggle={() => setExpanded(key, !expanded)}
            />
          ) : null}
@@ -3309,7 +3400,7 @@ index 81ab3cfc..06f2c136 100644
          {sideChat && onSetSettled ? (
            <SharedTooltipTrigger
              side="right"
-@@ -429,8 +873,13 @@ function ChildRow({
+@@ -429,8 +872,13 @@ function ChildRow({
            nodes={children}
            ownerKey={key}
            parentRow={rowId}
@@ -3323,7 +3414,7 @@ index 81ab3cfc..06f2c136 100644
          />
        ) : null}
      </li>
-@@ -441,9 +890,11 @@ function ChildRow({
+@@ -441,9 +889,11 @@ function ChildRow({
  function ChildStatus({
    shell,
    threadKey,
@@ -3335,7 +3426,7 @@ index 81ab3cfc..06f2c136 100644
  }) {
    const gt = useGT();
    const localLastVisitedAt = useUiStateStore((state) => state.threadLastVisitedAtById[threadKey]);
-@@ -492,7 +943,9 @@ function ChildStatus({
+@@ -492,7 +942,9 @@ function ChildStatus({
            : [null, "", ""];
      }
    })();
@@ -3347,7 +3438,7 @@ index 81ab3cfc..06f2c136 100644
    );
  }
 diff --git a/apps/web/src/components/sidebar/SidebarProjectFolderHeader.tsx b/apps/web/src/components/sidebar/SidebarProjectFolderHeader.tsx
-index f6456a70..bbc41e91 100644
+index f6456a70..9012bad9 100644
 --- a/apps/web/src/components/sidebar/SidebarProjectFolderHeader.tsx
 +++ b/apps/web/src/components/sidebar/SidebarProjectFolderHeader.tsx
 @@ -51,6 +51,8 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
@@ -3359,38 +3450,40 @@ index f6456a70..bbc41e91 100644
    onDragProject: ((key: string | null) => void) | undefined;
    draggedProject: SidebarProjectSnapshot | undefined;
    onDropProject: (group: SidebarProjectSnapshot) => void;
-@@ -89,7 +91,10 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
+@@ -89,7 +91,12 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
          })),
        )
      : null;
 -  const hasCount = collapsed && hiddenThreads.length > 0;
 +  const displayCount = props.totalCount ?? hiddenThreads.length;
-+  const hasCount = props.totalCount !== undefined ? displayCount > 0 : collapsed && hiddenThreads.length > 0;
++  // Show project summary count and running indicator only while collapsed so expanded shelves stay quiet.
++  const hasCount = collapsed && displayCount > 0;
 +  const runningCount = props.runningCount ?? 0;
-+  const showDot = dot !== null && !(dot === "working" && runningCount > 0);
++  const showRunning = collapsed && runningCount > 0;
++  const showDot = collapsed && dot !== null && !(dot === "working" && showRunning);
    return (
      <li
        data-testid="sidebar-project-folder"
-@@ -153,7 +158,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
+@@ -153,7 +160,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
                    setCutOffName(name.scrollWidth > name.clientWidth ? group.displayName : null),
                  );
                }}
 -              className="min-w-0 flex-1 truncate text-sm font-medium text-sidebar-foreground/90"
-+              className="min-w-0 flex-1 truncate text-sm font-semibold text-sidebar-foreground"
++              className="min-w-0 flex-1 truncate text-[0.8125rem] font-semibold tracking-[0.01em] text-sidebar-foreground/88"
                dir={textDirection(group.displayName)}
              />
            }
-@@ -170,7 +175,16 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
+@@ -170,7 +177,16 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
              className="size-3 shrink-0 text-sidebar-muted-foreground"
            />
          ) : null}
 -        {dot ? (
-+        {runningCount > 0 ? (
++        {showRunning ? (
 +          <span
 +            aria-label={`${gt({ context: "thread status" })`Working`}: ${runningCount}`}
-+            className="am-project-running inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[0.6875rem] leading-none font-medium tabular-nums"
++            className="am-project-running inline-flex shrink-0 items-center gap-1 text-[0.6875rem] leading-none font-medium tabular-nums"
 +          >
-+            <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-info-foreground am-pulse-dot" />
++            <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-info-foreground" />
 +            <span>{runningCount}</span>
 +          </span>
 +        ) : null}
@@ -3398,7 +3491,7 @@ index f6456a70..bbc41e91 100644
            <span className={cn("size-1.5 shrink-0 rounded-full", FOLDER_DOT_CLASS_NAME[dot])}>
              <span className="sr-only">{m(FOLDER_DOT_LABEL[dot])}</span>
            </span>
-@@ -185,7 +199,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
+@@ -185,7 +201,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
          >
            {hasCount ? (
              <span className="text-xs tabular-nums text-sidebar-muted-foreground group-hover/project-folder:invisible group-has-[[data-sidebar-action-for]:focus]/project-folder:invisible pointer-coarse:invisible">
@@ -3407,7 +3500,7 @@ index f6456a70..bbc41e91 100644
              </span>
            ) : null}
          </span>
-@@ -197,8 +211,8 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
+@@ -197,8 +213,8 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
            )}
          />
        </button>
@@ -3419,7 +3512,7 @@ index f6456a70..bbc41e91 100644
            render={
              <Button
 diff --git a/apps/web/src/components/sidebar/SidebarThreadGroup.tsx b/apps/web/src/components/sidebar/SidebarThreadGroup.tsx
-index 92a67cd9..5e86c4ce 100644
+index 92a67cd9..3dc0ca27 100644
 --- a/apps/web/src/components/sidebar/SidebarThreadGroup.tsx
 +++ b/apps/web/src/components/sidebar/SidebarThreadGroup.tsx
 @@ -37,6 +37,7 @@ import {
@@ -3574,7 +3667,58 @@ index 92a67cd9..5e86c4ce 100644
          <SharedTooltipTrigger
            render={
              <span
-@@ -482,7 +508,7 @@ export function SidebarThreadGroup(props: {
+@@ -447,27 +473,29 @@ export function SidebarThreadGroup(props: {
+             <span className="sr-only">{gt`Pull requests: ${{ count: pullRequestLabel }}`}</span>
+           </span>
+         ) : null}
+-        <span
+-          className={cn(
+-            "flex min-w-3 justify-center text-xs font-normal text-secondary-label tabular-nums not-any-pointer-coarse:group-has-[[data-sidebar-action-for]:focus-visible]/thread-group:opacity-0 not-any-pointer-coarse:group-any-hover/thread-group:opacity-0",
+-            menuOpen && "not-any-pointer-coarse:opacity-0",
+-          )}
+-        >
+-          {status ? (
+-            <>
+-              <TopStatusIcon
+-                icon={status.icon}
+-                className={status.icon === "waiting" ? "text-info-foreground" : status.className}
+-              />
+-              <span className="sr-only">{status.label}</span>
+-            </>
+-          ) : (
+-            <>
+-              {members.length}
+-              {props.outline.partial ? "+" : null}
+-            </>
+-          )}
+-        </span>
++        {collapsed ? (
++          <span
++            className={cn(
++              "flex min-w-3 justify-center text-xs font-normal text-secondary-label tabular-nums not-any-pointer-coarse:group-has-[[data-sidebar-action-for]:focus-visible]/thread-group:opacity-0 not-any-pointer-coarse:group-any-hover/thread-group:opacity-0",
++              menuOpen && "not-any-pointer-coarse:opacity-0",
++            )}
++          >
++            {status ? (
++              <>
++                <TopStatusIcon
++                  icon={status.icon}
++                  className={status.icon === "waiting" ? "text-info-foreground" : status.className}
++                />
++                <span className="sr-only">{status.label}</span>
++              </>
++            ) : (
++              <>
++                {members.length}
++                {props.outline.partial ? "+" : null}
++              </>
++            )}
++          </span>
++        ) : null}
+       </button>
+       <Menu
+         open={menuOpen}
+@@ -482,7 +510,7 @@ export function SidebarThreadGroup(props: {
          {/* Sits over the count, which hides while this shows. The open menu takes the hover. */}
          <span
            className={cn(
@@ -3583,8 +3727,55 @@ index 92a67cd9..5e86c4ce 100644
              menuOpen && "opacity-100",
            )}
          >
+diff --git a/apps/web/src/components/sidebar/SidebarThreadHeader.tsx b/apps/web/src/components/sidebar/SidebarThreadHeader.tsx
+index 0676aadf..f17cbd7b 100644
+--- a/apps/web/src/components/sidebar/SidebarThreadHeader.tsx
++++ b/apps/web/src/components/sidebar/SidebarThreadHeader.tsx
+@@ -7,6 +7,7 @@ import {
+   XIcon,
+ } from "lucide-react";
+ import {
++  useState,
+   type ComponentProps,
+   type KeyboardEvent as ReactKeyboardEvent,
+   type MouseEvent as ReactMouseEvent,
+@@ -67,6 +68,7 @@ export function SidebarThreadHeader({
+   onClearSearch,
+ }: SidebarThreadHeaderProps) {
+   const gt = useGT();
++  const [nextExpandAll, setNextExpandAll] = useState(false);
+   const newThreadLabel = newThreadShortcutLabel
+     ? gt`New thread (${{ shortcut: newThreadShortcutLabel }})`
+     : gt`New thread`;
+@@ -102,16 +104,17 @@ export function SidebarThreadHeader({
+         ) : null}
+       </div>
+       <div className="flex shrink-0 items-center">
+-        {/* Search results have nothing to fold, and a narrow sidebar needs the room for the query. */}
++        {/* Single toggle frees horizontal room for the search box in narrow sidebars. */}
+         {isSearching ? null : (
+-          <>
+-            <SidebarHeaderIconButton label={gt`Collapse all`} onClick={() => onExpandAll(false)}>
+-              <ChevronsDownUpIcon />
+-            </SidebarHeaderIconButton>
+-            <SidebarHeaderIconButton label={gt`Expand all`} onClick={() => onExpandAll(true)}>
+-              <ChevronsUpDownIcon />
+-            </SidebarHeaderIconButton>
+-          </>
++          <SidebarHeaderIconButton
++            label={nextExpandAll ? gt`Expand all` : gt`Collapse all`}
++            onClick={() => {
++              onExpandAll(nextExpandAll);
++              setNextExpandAll((current) => !current);
++            }}
++          >
++            {nextExpandAll ? <ChevronsUpDownIcon /> : <ChevronsDownUpIcon />}
++          </SidebarHeaderIconButton>
+         )}
+         {hasProjects ? projectScope : null}
+         <SidebarHeaderIconButton
 diff --git a/apps/web/src/components/sidebar/SidebarThreadRow.tsx b/apps/web/src/components/sidebar/SidebarThreadRow.tsx
-index 20f7e1f5..0297ec48 100644
+index 20f7e1f5..cc6eb434 100644
 --- a/apps/web/src/components/sidebar/SidebarThreadRow.tsx
 +++ b/apps/web/src/components/sidebar/SidebarThreadRow.tsx
 @@ -31,7 +31,12 @@ import {
@@ -3759,7 +3950,7 @@ index 20f7e1f5..0297ec48 100644
                )}
                onClick={handleClick}
                onPointerEnter={intentPrefetch.onPointerEnter}
-@@ -2039,9 +2054,18 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+@@ -2039,9 +2054,19 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                  ) : null}
                </span>
              )}
@@ -3772,15 +3963,16 @@ index 20f7e1f5..0297ec48 100644
 +              <ThreadCheckoutBadge
 +                branch={thread.branch}
 +                worktreePath={thread.worktreePath}
-+                maxWidthClassName="max-w-[5.5rem]"
++                maxWidthClassName="max-w-[4.5rem]"
 +                showTooltip={false}
++                hideDefaultBranch
 +              />
 +            ) : null}
 +            {outline && !compactOutline ? (
                // The title keeps most of the line: a long machine name truncates first.
                <span className="flex max-w-[40%] min-w-0 items-center gap-1.5">
                  {titleLineItems}
-@@ -2065,7 +2089,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+@@ -2065,7 +2090,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                <span
                  className={cn(
                    "relative flex h-6 shrink-0 items-center justify-end",
@@ -3789,7 +3981,7 @@ index 20f7e1f5..0297ec48 100644
                    props.sweepAction !== null && "hidden",
                    jumpHintLabel && JUMP_HINT_SLOT_CLASS_NAME,
                  )}
-@@ -2077,7 +2101,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+@@ -2077,7 +2102,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                      // Snooze and Settle are wider than the time, so they take its place instead of
                      // covering the title. Hidden, it must not take their clicks.
                      hoverControlRenders &&
@@ -3799,7 +3991,7 @@ index 20f7e1f5..0297ec48 100644
                        "group-any-hover/sidebar-row:pointer-events-none group-any-hover/sidebar-row:absolute group-any-hover/sidebar-row:right-0",
                      // The open menu takes the row's hover, so it holds the label where hover put it.
                      snoozeMenuOpen && "pointer-events-none absolute right-0 opacity-0",
-@@ -2103,9 +2128,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+@@ -2103,9 +2129,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                        )}
                      >
                        <TopStatusIcon icon={topStatus.icon} />
@@ -3957,7 +4149,7 @@ index 111f0687..18abc7fc 100644
 +  return target?.kind === "server" ? target.threadRef : null;
  }
 diff --git a/apps/web/src/index.css b/apps/web/src/index.css
-index 8f53144a..4f87beac 100644
+index 8f53144a..cc1cdb74 100644
 --- a/apps/web/src/index.css
 +++ b/apps/web/src/index.css
 @@ -2632,10 +2632,23 @@ code {
@@ -3985,22 +4177,21 @@ index 8f53144a..4f87beac 100644
  .chat-markdown [data-markdown-math] {
    font-weight: normal;
    font-style: normal;
-@@ -3027,3 +3040,244 @@ code {
+@@ -3027,3 +3040,188 @@ code {
  .messages-timeline-scroll:focus-visible {
    outline: none;
  }
 +
-+/* Agent Map Plus: Model B — role-consistent sessions + soft group container cards
-+ * L1 Project      : 0rem, h-8, 0.875rem/600, project favicon + right chevron, divider only between projects
-+ * L2 Thread Group : soft rounded container card with compact 0.75rem/500 header + LayersIcon
-+ * L3 Main Thread  : uniform 0.875rem hero row (identical inside or outside a group card)
-+ * L4 Side / Sub   : sole 1px vertical tree rail (.am-tree) + 0.8125rem/0.75rem stepped typography
++/* Agent Map Plus: Clean, borderless soft-surface 4-level hierarchy (pure rem)
++ * L1 Project      : 0rem, h-8, 0.8125rem/600 section header + subtle hairline divider, collapsed-only summary
++ * L2 Thread Group : borderless soft rounded fill (2.5%) + compact 0.75rem/500 header, collapsed-only count
++ * L3 Main Thread  : uniform 0.875rem hero row, title-first trailing slot, borderless metadata tags
++ * L4 Side / Sub   : quiet 1px vertical tree rail (.am-tree, 30% default -> 60% hover) + spacing split
 + */
 +:root {
-+  --am-rail-color: color-mix(in srgb, var(--sidebar-border) 56%, transparent);
-+  --am-rail-active-color: color-mix(in srgb, var(--sidebar-foreground) 26%, transparent);
-+  --am-group-card-bg: color-mix(in srgb, var(--sidebar-foreground) 3.4%, transparent);
-+  --am-group-card-border: color-mix(in srgb, var(--sidebar-border) 55%, transparent);
++  --am-rail-color: color-mix(in srgb, var(--sidebar-border) 30%, transparent);
++  --am-rail-active-color: color-mix(in srgb, var(--sidebar-foreground) 24%, transparent);
++  --am-group-card-bg: color-mix(in srgb, var(--sidebar-foreground) 2.5%, transparent);
 +}
 +
 +/* L1: Project folders */
@@ -4008,19 +4199,19 @@ index 8f53144a..4f87beac 100644
 +  margin-top: 0.125rem;
 +}
 +li[data-testid="sidebar-project-folder"] ~ li[data-testid="sidebar-project-folder"] {
-+  margin-top: 0.625rem;
++  margin-top: 0.75rem;
 +  padding-top: 0.625rem;
-+  border-top: 1px solid color-mix(in srgb, var(--sidebar-border) 55%, transparent);
++  border-top: 1px solid color-mix(in srgb, var(--sidebar-border) 28%, transparent);
 +}
 +
 +/* L2: Folder-nested group card inset (left edge aligns with project icon at 0.625rem) */
 +li:has(> [data-sidebar-row^="group:folder:"]),
 +li[data-thread-item]:has([data-sidebar-parent^="group:folder:"]) {
-+  margin-inline-start: 0.625rem;
-+  margin-inline-end: 0.25rem;
++  margin-inline-start: 0.5rem;
++  margin-inline-end: 0.125rem;
 +}
 +
-+/* L2: Seamless soft container card spanning group header + member rows across the 1px list gap */
++/* L2: Seamless borderless soft container spanning group header + member rows across the 1px list gap */
 +.am-group-card-head {
 +  isolation: isolate;
 +}
@@ -4031,13 +4222,10 @@ index 8f53144a..4f87beac 100644
 +  z-index: -10;
 +  border-radius: 0.5rem 0.5rem 0 0;
 +  background-color: var(--am-group-card-bg);
-+  border-top: 1px solid var(--am-group-card-border);
-+  border-inline: 1px solid var(--am-group-card-border);
 +  pointer-events: none;
 +}
 +.am-group-card-head.am-group-card-closed::before {
 +  border-radius: 0.5rem;
-+  border-bottom: 1px solid var(--am-group-card-border);
 +}
 +.am-group-card-row {
 +  isolation: isolate;
@@ -4050,12 +4238,10 @@ index 8f53144a..4f87beac 100644
 +  bottom: 0;
 +  z-index: -10;
 +  background-color: var(--am-group-card-bg);
-+  border-inline: 1px solid var(--am-group-card-border);
 +  pointer-events: none;
 +}
 +.am-group-card-row.am-group-card-last::before {
 +  border-radius: 0 0 0.5rem 0.5rem;
-+  border-bottom: 1px solid var(--am-group-card-border);
 +}
 +
 +/* L3 -> L4 sole vertical tree rail, dead-center under parent disclosure chevron at any rem scale */
@@ -4082,40 +4268,18 @@ index 8f53144a..4f87beac 100644
 +.am-tree-settled {
 +  margin-inline-start: calc(0.5rem - 0.5px);
 +  padding-inline-start: 0.5rem;
-+  border-inline-start: 1px solid color-mix(in srgb, var(--sidebar-border) 40%, transparent);
++  border-inline-start: 1px solid color-mix(in srgb, var(--sidebar-border) 24%, transparent);
 +}
 +
-+/* L4: Side chat open states in right panel (active tab vs background tab) */
++/* L4: Side chat open states in right panel (soft wash without extra edge bars) */
 +.am-beside {
 +  position: relative;
-+  background-color: color-mix(in srgb, var(--info-foreground) 9%, transparent);
++  background-color: color-mix(in srgb, var(--info-foreground) 8%, transparent);
 +  color: var(--sidebar-foreground);
-+}
-+.am-beside::after {
-+  content: "";
-+  position: absolute;
-+  inset-inline-end: 2px;
-+  top: 0.3125rem;
-+  bottom: 0.3125rem;
-+  width: 2.5px;
-+  border-radius: 9999px;
-+  background-color: var(--info-foreground);
-+  pointer-events: none;
 +}
 +.am-beside-bg {
 +  position: relative;
-+  background-color: color-mix(in srgb, var(--info-foreground) 4%, transparent);
-+}
-+.am-beside-bg::after {
-+  content: "";
-+  position: absolute;
-+  inset-inline-end: 2px;
-+  top: 0.4375rem;
-+  bottom: 0.4375rem;
-+  width: 2px;
-+  border-radius: 9999px;
-+  background-color: color-mix(in srgb, var(--info-foreground) 42%, transparent);
-+  pointer-events: none;
++  background-color: color-mix(in srgb, var(--info-foreground) 3.5%, transparent);
 +}
 +
 +/* L4a vs L4b typography & icons (all in rem so interface font-size scaling stays monotonic) */
@@ -4124,99 +4288,71 @@ index 8f53144a..4f87beac 100644
 +  color: color-mix(in srgb, var(--sidebar-foreground) 82%, transparent);
 +}
 +.am-side-icon {
-+  color: color-mix(in srgb, var(--info-foreground) 76%, transparent);
++  color: color-mix(in srgb, var(--info-foreground) 78%, transparent);
 +}
 +.am-sub-row {
 +  font-size: 0.75rem;
-+  color: color-mix(in srgb, var(--muted-foreground) 84%, transparent);
++  color: color-mix(in srgb, var(--muted-foreground) 82%, transparent);
 +}
 +.am-split-before {
-+  margin-top: 0.25rem;
-+  padding-top: 0.25rem;
-+  border-top: 1px solid color-mix(in srgb, var(--sidebar-border) 38%, transparent);
++  margin-top: 0.375rem;
 +}
 +
 +/* Settled disclosure row */
 +button[data-sidebar-row$=":settled"] {
 +  font-size: 0.71875rem;
-+  opacity: 0.58;
++  opacity: 0.55;
 +  transition: opacity 150ms ease;
 +}
 +button[data-sidebar-row$=":settled"]:hover {
 +  opacity: 1;
 +}
 +
-+/* Collapsed child count pill & status dot */
++/* Collapsed child count (borderless quiet numeral; colored only when active) */
 +.am-collapsed-count {
 +  display: inline-flex;
 +  align-items: center;
 +  justify-content: center;
-+  min-width: 1.05rem;
-+  height: 1.05rem;
-+  padding-inline: 0.28rem;
-+  border-radius: 9999px;
++  padding-inline: 0.125rem;
 +  font-size: 0.6875rem;
 +  line-height: 1;
 +  font-weight: 500;
-+  color: var(--secondary-label);
-+  background-color: color-mix(in srgb, var(--sidebar-foreground) 7%, transparent);
++  color: color-mix(in srgb, var(--secondary-label) 85%, transparent);
 +}
 +.am-collapsed-count-working {
 +  color: var(--info-foreground);
-+  background-color: color-mix(in srgb, var(--info-foreground) 13%, transparent);
 +}
 +.am-collapsed-count-needs {
 +  color: var(--warning-foreground);
-+  background-color: color-mix(in srgb, var(--warning-foreground) 15%, transparent);
-+}
-+.am-dot {
-+  position: absolute;
-+  right: 1px;
-+  bottom: 2px;
-+  width: 5px;
-+  height: 5px;
-+  border-radius: 9999px;
-+  pointer-events: none;
-+}
-+.am-dot-working {
-+  background-color: var(--info-foreground);
-+  animation: am-pulse 1.6s ease-in-out infinite;
-+}
-+.am-dot-needs {
-+  background-color: var(--warning-foreground);
 +}
 +.am-chevron-has-active {
 +  color: color-mix(in srgb, var(--sidebar-foreground) 75%, transparent);
 +}
 +.am-running-pill-idle {
 +  color: var(--sidebar-muted-foreground);
-+  background-color: color-mix(in srgb, var(--sidebar-foreground) 4.5%, transparent);
 +}
 +.am-running-pill-active {
 +  color: var(--info-foreground);
-+  background-color: color-mix(in srgb, var(--info-foreground) 12%, transparent);
++  background-color: color-mix(in srgb, var(--info-foreground) 11%, transparent);
 +}
 +.am-running-pill-active:hover {
-+  background-color: color-mix(in srgb, var(--info-foreground) 18%, transparent);
++  background-color: color-mix(in srgb, var(--info-foreground) 17%, transparent);
 +}
 +.am-running-pill-needs {
 +  color: var(--warning-foreground);
-+  background-color: color-mix(in srgb, var(--warning-foreground) 14%, transparent);
++  background-color: color-mix(in srgb, var(--warning-foreground) 13%, transparent);
 +}
 +.am-running-pill-needs:hover {
-+  background-color: color-mix(in srgb, var(--warning-foreground) 20%, transparent);
++  background-color: color-mix(in srgb, var(--warning-foreground) 19%, transparent);
 +}
 +.am-project-running {
 +  color: var(--info-foreground);
-+  background-color: color-mix(in srgb, var(--info-foreground) 11%, transparent);
 +}
 +.am-checkout-branch {
-+  color: var(--secondary-label);
-+  background-color: color-mix(in srgb, var(--sidebar-foreground) 5.5%, transparent);
++  color: color-mix(in srgb, var(--secondary-label) 82%, transparent);
 +}
 +.am-checkout-worktree {
-+  color: color-mix(in srgb, var(--info-foreground) 86%, transparent);
-+  background-color: color-mix(in srgb, var(--info-foreground) 10%, transparent);
++  color: color-mix(in srgb, var(--info-foreground) 84%, transparent);
 +}
 +.am-pulse-dot {
 +  animation: am-pulse 1.6s ease-in-out infinite;

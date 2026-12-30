@@ -8,19 +8,19 @@
 - [patches/02-enhancements.patch](patches/02-enhancements.patch)：全部个人增强的干净 TS/TSX/CSS diff：
   1. **去掉顶部 `unofficial` 标识**（`SidebarChrome.tsx`、`standalone-page.tsx`）。
   2. **支线对话「搞定」自动关闭右侧面板标签**（`useThreadActions.ts`）：在左侧或右侧对支线对话点搞定后，自动关掉右侧对应的面板标签；若是最后一个标签则自动收起面板。
-  3. **右侧支线对话顶栏增强**（`SideThreadPane.tsx`）：在「Add to chat」与「删除」之间新增 **复制链接** 与 **搞定（✓）** 快捷按钮。
-  4. **侧边栏统一四层视觉层级（纯 `rem` 缩放）**（`SidebarProjectFolderHeader.tsx`、`SidebarThreadGroup.tsx`、`SidebarThreadRow.tsx`、`SidebarNestedSubagents.tsx`、`index.css`）：
-     - **项目（L1）**：`0.875rem` 半粗体 + 项目图标 + 右侧折叠箭头，仅在相邻项目间绘制顶部分隔线；
-     - **分组（L2）**：淡色圆角容器卡片（`.am-group-card-head` / `.am-group-card-row`）+ `0.75rem` 紧凑头部 + 默认 `LayersIcon` 叠层图标，补齐项目内分组的键盘树导航父节点关系；
-     - **主会话（L3）**：分组内外统一为 `0.875rem` / `h-8` 与一致字重（仅当前选中项加粗），折叠态行尾显示未搞定子项计数徽标（`.am-collapsed-count`），「再显示 N 个」按钮对齐箭头与标题列；
-     - **子会话（L4）**：唯一使用 `1px` 竖向树引导线（`.am-tree`，精确对齐各层父级箭头中心）；支线对话 `0.8125rem` + 柔和强调色图标 + 行尾相对时间（悬停切换搞定），区分右侧激活标签（`.am-beside`）与后台标签（`.am-beside-bg`）；子 Agent `0.75rem` 弱化色，与支线间加细分隔线。
+  3. **右侧支线对话顶栏精简与快捷操作**（`SideThreadPane.tsx`）：顶栏仅保留标题、独立 Worktree 图标提示、`Add to chat`、**搞定（✓）**、`···` 更多菜单与关闭；将**复制链接**、**在主视图打开**、**删除**与完整分支/Worktree 信息收进 `···` 下拉菜单，释放标题可读宽度。
+  4. **侧边栏去框淡底四层视觉层级（纯 `rem` 缩放）**（`SidebarProjectFolderHeader.tsx`、`SidebarThreadGroup.tsx`、`SidebarThreadRow.tsx`、`SidebarNestedSubagents.tsx`、`index.css`）：
+     - **项目（L1）**：`0.8125rem` 半粗体 + 项目图标 + 右侧折叠箭头，采用项目间留白与极淡发丝分隔线；仅在折叠态显示总数与运行摘要，展开态保持清爽；
+     - **分组（L2）**：去四周边框的极浅圆角底块（`.am-group-card-head` / `.am-group-card-row`）+ `0.75rem` 紧凑头部 + 默认 `LayersIcon` 叠层图标；仅在折叠态显示成员数或最高优先级状态图标，补齐项目内分组的键盘树导航父节点关系；
+     - **主会话（L3）**：分组内外统一为 `0.875rem` / `h-8` 与一致字重（仅当前选中项加粗），折叠态行尾显示去胶囊的简洁未搞定子项数字（仅活跃/待确认态着色），「再显示 N 个」按钮对齐箭头与标题列；
+     - **子会话（L4）**：唯一使用低透明 `1px` 竖向树引导线（`.am-tree`，悬停提亮，精确对齐各层父级箭头中心）；支线对话 `0.8125rem` + 柔和强调色图标 + 行尾相对时间（悬停切换搞定），右侧打开态采用柔和淡蓝底区分激活与后台标签（去除多余右侧粗竖条）；子 Agent `0.75rem` 弱化色，与支线间采用留白分段替代横线。
   5. **左侧支线/子 Agent 右键菜单**（`SidebarNestedSubagents.tsx`）：支持 **复制链接**、**在主视图中打开**、**搞定/取消搞定**、**折叠其他对话**（完整保留多层祖先链路）、**删除…**（带确认弹窗并同步关闭右侧面板）。
   6. **项目文件夹内嵌套会话分组**（`Sidebar.tsx`、`SidebarThreadGroup.tsx`、`SidebarThreadRow.tsx`、`index.css`）：同时开启「按项目文件夹显示（`boringSidebarEnabled`）」与「会话分组（`threadGroupsEnabled`）」时，在每个项目文件夹内部按分组折叠/着色渲染，并完整遵循设置中的 `boringSidebarMultilineRows` 单/多行配置。
-  7. **全局固定状态条与项目级任务计数**（`SidebarChrome.tsx`、`SidebarProjectFolderHeader.tsx`、`Sidebar.tsx`）：搜索栏下方固定显示全局 `工作中 N`（如有待确认任务同步显示 `待确认 M`，点击可循环跳转至活跃任务）与总活跃条目数；每个项目头右侧常驻显示该项目总条目数，并在有任务运行时显示 `● N` 脉冲计数胶囊；主会话行仅保留旋转状态图标，隐藏冗余的「工作中」文字。
+  7. **轻量状态条与搜索工具栏瘦身**（`SidebarChrome.tsx`、`SidebarThreadHeader.tsx`、`SidebarProjectFolderHeader.tsx`、`Sidebar.tsx`）：合并「全部折叠 / 全部展开」为单个切换按钮以加宽搜索框；状态条仅在有运行中/待确认任务时显示可点击跳转胶囊，空闲时退为极简文本总数；副窗口缩放控件移至顶栏右侧，释放状态条空间。
   8. **独立窗口支持侧聊**（`ChatView.tsx`、`sideChatPane.ts`、`SidebarNestedSubagents.tsx`）：移除独立窗口内禁用与隐藏右侧支线对话面板的限制，在独立窗口中可正常发起、查看与切换支线对话；从主侧边栏点击已弹出主会话下的支线对话时，自动打开并聚焦对应独立窗口。
   9. **多项目自由组合独立工作区窗口（持久化 + 预设）**（`threadPopoutStore.ts`、`threadPopoutActions.ts`、`ThreadPopoutHost.tsx`、`ProjectPopoutWindow.tsx`、`useThreadRouteTarget.ts`、`useShownThreadRouteTarget.ts`、`DialogWindow.tsx`、`Sidebar.tsx`、`SidebarChrome.tsx`）：支持同时打开多个独立工作区窗口，直接复用主窗口的 `SidebarProvider` + `ThreadSidebar` + `SidebarRail` + `SidebarInset`（布局、四层层级与树线 100% 一致，且每个窗口的展开/收起状态互相独立）。支持双击重命名独立窗口、刷新/重启自动恢复上次打开的工作区窗口及会话，并支持通过顶栏书签保存/更新「工作区预设」，在主侧边栏状态条的独立窗口菜单中一键打开、切换或删除预设。
   10. **Markdown 表格行内代码防拆词优化**（`index.css`）：避免表格内行内 `<code>` 在中文标点后被截断拆行或产生孤立括号。
-  11. **分支与 Worktree 检出状态标识**（`SidebarNestedSubagents.tsx`、`SidebarThreadRow.tsx`、`SideThreadPane.tsx`、`index.css`）：主会话（单行模式与多行外观设置）与右侧支线/子 Agent 顶栏显示当前分支或 Worktree 检出标签，侧边栏子会话在与父会话所处分支/Worktree 不同时内联展示差异徽标并在悬停提示完整检出路径；同步修复项目文件夹头部 `+` 按钮垂直居中偏移（`SidebarProjectFolderHeader.tsx`）。
+  11. **分支与 Worktree 分级检出标识**（`SidebarNestedSubagents.tsx`、`SidebarThreadRow.tsx`、`SideThreadPane.tsx`、`index.css`）：主会话单行模式默认隐藏常规 `main`/`master` 分支以保护标题宽度，独立 Worktree 与非默认分支采用去底色的紧凑等宽标签，侧边栏子会话在与父会话所处分支/Worktree 不同时内联展示差异标签并在悬停提示完整检出路径；同步修复项目文件夹头部 `+` 按钮垂直居中偏移（`SidebarProjectFolderHeader.tsx`）。
   12. **主/副窗口独立缩放**（`appearanceFonts.ts`、`threadPopoutStore.ts`、`ThreadPopoutHost.tsx`、`ProjectPopoutWindow.tsx`、`SidebarChrome.tsx`、`Sidebar.tsx`）：按当前焦点窗口分流 Electron 的 `⌘+`/`⌘-`/`⌘0`（仅缩放当前聚焦的主窗口或独立窗口，其余窗口自动反向抵消保持原比例），按窗口组合持久化至 `localStorage`，同时支持独立窗口内 `⌘⌥+`/`⌘⌥-`/`⌘⌥0` 快捷键与侧边栏状态条内置缩放控件（50%–200%）。
 
 ## 本地构建与安装
