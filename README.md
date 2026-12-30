@@ -20,6 +20,8 @@
   8. **独立窗口支持侧聊**（`ChatView.tsx`、`sideChatPane.ts`、`SidebarNestedSubagents.tsx`）：移除独立窗口内禁用与隐藏右侧支线对话面板的限制，在独立窗口中可正常发起、查看与切换支线对话；从主侧边栏点击已弹出主会话下的支线对话时，自动打开并聚焦对应独立窗口。
   9. **多项目自由组合独立工作区窗口（持久化 + 预设）**（`threadPopoutStore.ts`、`threadPopoutActions.ts`、`ThreadPopoutHost.tsx`、`ProjectPopoutWindow.tsx`、`useThreadRouteTarget.ts`、`useShownThreadRouteTarget.ts`、`DialogWindow.tsx`、`Sidebar.tsx`、`SidebarChrome.tsx`）：支持同时打开多个独立工作区窗口，直接复用主窗口的 `SidebarProvider` + `ThreadSidebar` + `SidebarRail` + `SidebarInset`（布局、四层层级与树线 100% 一致，且每个窗口的展开/收起状态互相独立）。支持双击重命名独立窗口、刷新/重启自动恢复上次打开的工作区窗口及会话，并支持通过顶栏书签保存/更新「工作区预设」，在主侧边栏状态条的独立窗口菜单中一键打开、切换或删除预设。
   10. **Markdown 表格行内代码防拆词优化**（`index.css`）：避免表格内行内 `<code>` 在中文标点后被截断拆行或产生孤立括号。
+  11. **分支与 Worktree 检出状态标识**（`SidebarNestedSubagents.tsx`、`SidebarThreadRow.tsx`、`SideThreadPane.tsx`、`index.css`）：主会话（单行模式与多行外观设置）与右侧支线/子 Agent 顶栏显示当前分支或 Worktree 检出标签，侧边栏子会话在与父会话所处分支/Worktree 不同时内联展示差异徽标并在悬停提示完整检出路径；同步修复项目文件夹头部 `+` 按钮垂直居中偏移（`SidebarProjectFolderHeader.tsx`）。
+  12. **独立窗口独立缩放**（`threadPopoutStore.ts`、`ThreadPopoutHost.tsx`、`ProjectPopoutWindow.tsx`、`SidebarChrome.tsx`、`Sidebar.tsx`）：独立工作区与单会话弹出窗口的缩放比例与主窗口 `⌘+`/`⌘-` 解耦（自动抵消 Electron 全局缩放系数），按窗口组合持久化至 `localStorage`，支持 `⌘⌥+`/`⌘⌥-`/`⌘⌥0`（非 macOS 为 `Ctrl+Alt`）快捷键与侧边栏状态条内置缩放控件（60%–160%）。
 
 ## 本地构建与安装
 
