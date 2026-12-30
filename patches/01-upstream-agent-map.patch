@@ -1,5 +1,5 @@
 diff --git a/apps/web/index.html b/apps/web/index.html
-index 1a4a0e5f7..009e91a48 100644
+index fbf05f4c..258c5f7b 100644
 --- a/apps/web/index.html
 +++ b/apps/web/index.html
 @@ -735,13 +735,13 @@
@@ -25743,7 +25743,7 @@ zxc#m@@X(dt|CSej{?p&F{J`b<u5MNuSZQFTfsc^}{tx8(L|w{San=9;002ovPDHLk
 FV1m-Is{a50
 
 diff --git a/apps/web/public/manifest.webmanifest b/apps/web/public/manifest.webmanifest
-index 26d1c2e0d..a9f88bb37 100644
+index 26d1c2e0..a9f88bb3 100644
 --- a/apps/web/public/manifest.webmanifest
 +++ b/apps/web/public/manifest.webmanifest
 @@ -1,7 +1,7 @@
@@ -25758,7 +25758,7 @@ index 26d1c2e0d..a9f88bb37 100644
    "display": "standalone",
 diff --git a/apps/web/public/t3code-LICENSE.txt b/apps/web/public/t3code-LICENSE.txt
 new file mode 100644
-index 000000000..55ee675bb
+index 00000000..55ee675b
 --- /dev/null
 +++ b/apps/web/public/t3code-LICENSE.txt
 @@ -0,0 +1,21 @@
@@ -25784,7 +25784,7 @@ index 000000000..55ee675bb
 +OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 +SOFTWARE.
 diff --git a/apps/web/src/branding.ts b/apps/web/src/branding.ts
-index 2857c743a..c7b4883a0 100644
+index 2857c743..c7b4883a 100644
 --- a/apps/web/src/branding.ts
 +++ b/apps/web/src/branding.ts
 @@ -19,7 +19,7 @@ const hostedAppChannel = import.meta.env.VITE_HOSTED_APP_CHANNEL?.trim().toLower
@@ -25797,7 +25797,7 @@ index 2857c743a..c7b4883a0 100644
    injectedDesktopAppBranding?.stageLabel ??
    resolveWebAppStageLabel({
 diff --git a/apps/web/src/closedViewStore.ts b/apps/web/src/closedViewStore.ts
-index a27a0ea46..5e548ed4c 100644
+index a27a0ea4..5e548ed4 100644
 --- a/apps/web/src/closedViewStore.ts
 +++ b/apps/web/src/closedViewStore.ts
 @@ -64,6 +64,7 @@ const isClosedViewEntry = (entry: unknown): entry is ClosedViewEntry => {
@@ -25809,10 +25809,10 @@ index a27a0ea46..5e548ed4c 100644
      case "preview":
        return surface.resourceId === null || typeof surface.resourceId === "string";
 diff --git a/apps/web/src/components/ChatView.tsx b/apps/web/src/components/ChatView.tsx
-index c2dc3f3c3..109a2f6e3 100644
+index db3467f3..851a9a56 100644
 --- a/apps/web/src/components/ChatView.tsx
 +++ b/apps/web/src/components/ChatView.tsx
-@@ -194,6 +194,7 @@ import {
+@@ -195,6 +195,7 @@ import {
  } from "react";
  import { BackgroundThreadContext } from "./chat/backgroundThread";
  import { useLocation, useNavigate } from "@tanstack/react-router";
@@ -25820,7 +25820,7 @@ index c2dc3f3c3..109a2f6e3 100644
  import {
    assistantCitationFromLocation,
    selectAssistantCitationHref,
-@@ -3007,13 +3008,21 @@ export default function ChatView(props: ChatViewProps) {
+@@ -3006,13 +3007,21 @@ export default function ChatView(props: ChatViewProps) {
    const originLink = (() => {
      if (origin === null) return null;
      if (origin.kind === "workflow") {
@@ -25845,10 +25845,10 @@ index c2dc3f3c3..109a2f6e3 100644
      }
      const { ref } = origin;
 diff --git a/apps/web/src/components/CommandPalette.tsx b/apps/web/src/components/CommandPalette.tsx
-index 176267c23..ba93d65dc 100644
+index 10d4e1ee..84a43268 100644
 --- a/apps/web/src/components/CommandPalette.tsx
 +++ b/apps/web/src/components/CommandPalette.tsx
-@@ -81,6 +81,7 @@ import {
+@@ -85,6 +85,7 @@ import {
    RotateCcwIcon,
    SettingsIcon,
    MonitorIcon,
@@ -25856,7 +25856,7 @@ index 176267c23..ba93d65dc 100644
    PinIcon,
    PinOffIcon,
    PlugIcon,
-@@ -1880,6 +1881,16 @@ function OpenCommandPaletteDialog(props: {
+@@ -1805,6 +1806,16 @@ function OpenCommandPaletteDialog(props: {
          useRightPanelStore.getState().open(threadRef, "subagents");
        },
      });
@@ -25873,7 +25873,7 @@ index 176267c23..ba93d65dc 100644
    }
  
    if (activeThread !== null && canShareActiveThreadWithGuest) {
-@@ -2116,6 +2127,17 @@ function OpenCommandPaletteDialog(props: {
+@@ -2041,6 +2052,17 @@ function OpenCommandPaletteDialog(props: {
      },
    });
  
@@ -25892,10 +25892,10 @@ index 176267c23..ba93d65dc 100644
      actionItems.push({
        kind: "action",
 diff --git a/apps/web/src/components/RightPanelTabs.tsx b/apps/web/src/components/RightPanelTabs.tsx
-index 0933370c4..0582349f9 100644
+index 73e97249..f1152224 100644
 --- a/apps/web/src/components/RightPanelTabs.tsx
 +++ b/apps/web/src/components/RightPanelTabs.tsx
-@@ -54,6 +54,7 @@ import {
+@@ -47,6 +47,7 @@ import {
    TerminalSquare,
    Volume2Icon,
    VolumeOffIcon,
@@ -25903,7 +25903,7 @@ index 0933370c4..0582349f9 100644
    WorkflowIcon,
  } from "lucide-react";
  import {
-@@ -680,6 +681,8 @@ function surfaceTitle(
+@@ -684,6 +685,8 @@ function surfaceTitle(
        return resolve(msg("Linked items"));
      case "subagents":
        return resolve(msg("Subagents"));
@@ -25912,7 +25912,7 @@ index 0933370c4..0582349f9 100644
      case "issue":
        // A git host numbers its issues; a tracker with keys of its own, such as Linear, names them.
        return /^\d+$/.test(surface.key) ? `#${surface.key}` : surface.key;
-@@ -803,6 +806,8 @@ function SurfaceIcon({
+@@ -807,6 +810,8 @@ function SurfaceIcon({
        return <SideChatTabIcon environmentId={environmentId} threadId={surface.threadId} />;
      case "linked-thread":
        return <MessagesSquare className="size-3 shrink-0" />;
@@ -25922,7 +25922,7 @@ index 0933370c4..0582349f9 100644
        return <WorkflowIcon className="size-3 shrink-0" />;
      case "device":
 diff --git a/apps/web/src/components/Sidebar.browser.test.tsx b/apps/web/src/components/Sidebar.browser.test.tsx
-index 32047c880..849c5f089 100644
+index 00668778..11deae53 100644
 --- a/apps/web/src/components/Sidebar.browser.test.tsx
 +++ b/apps/web/src/components/Sidebar.browser.test.tsx
 @@ -13,6 +13,7 @@ import {
@@ -25941,7 +25941,7 @@ index 32047c880..849c5f089 100644
  import { describe, expect, it, vi } from "vite-plus/test";
  import { page, userEvent } from "vite-plus/test/browser";
  import { useState } from "react";
-@@ -40,11 +42,13 @@ import { I18nProvider } from "../i18n/I18nProvider";
+@@ -40,12 +42,14 @@ import { I18nProvider } from "../i18n/I18nProvider";
  import {
    readEnvironmentServerConfigLoaded,
    readThreadShell,
@@ -25951,11 +25951,12 @@ index 32047c880..849c5f089 100644
    useServerConfigEnvironmentIds,
  } from "../state/entities";
  import { projectFaviconUrlAtom } from "../state/assets";
+ import { readEnvironmentScope, useEnvironmentScope } from "../state/session";
 +import { environmentThreadShells } from "../state/threads";
  import { useEnvironmentIdentities } from "../state/environments";
  import { useOrchestrationCommand } from "../state/use-orchestration-command";
  import { useThreadRunningTerminalIds } from "../state/terminalSessions";
-@@ -1804,3 +1808,335 @@ describe("sidebar thread project name", () => {
+@@ -1877,3 +1881,335 @@ describe("sidebar thread project name", () => {
        .toBeInTheDocument();
    });
  });
@@ -26292,10 +26293,10 @@ index 32047c880..849c5f089 100644
 +  });
 +});
 diff --git a/apps/web/src/components/Sidebar.tsx b/apps/web/src/components/Sidebar.tsx
-index 51e109708..cbe663b02 100644
+index 86dbd02d..8c218310 100644
 --- a/apps/web/src/components/Sidebar.tsx
 +++ b/apps/web/src/components/Sidebar.tsx
-@@ -161,6 +161,7 @@ import {
+@@ -162,6 +162,7 @@ import {
    usePrimaryEnvironmentId,
  } from "../state/environments";
  import {
@@ -26303,7 +26304,7 @@ index 51e109708..cbe663b02 100644
    readThreadShell,
    useAllEnvironmentProjectSnapshotsReady,
    useDelegatedUnderParent,
-@@ -278,6 +279,7 @@ import { onNavigationBlocked } from "../lib/navigationBlockers";
+@@ -279,6 +280,7 @@ import { onNavigationBlocked } from "../lib/navigationBlockers";
  import { restoreFocusOnThreadReenter } from "../lib/terminalFocus";
  import { SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
  import { SidebarProjectScopeMenu } from "./sidebar/SidebarProjectScopeMenu";
@@ -26311,7 +26312,7 @@ index 51e109708..cbe663b02 100644
  import {
    composerDraftHasUserContent,
    DraftId,
-@@ -724,6 +726,15 @@ function useSidebarThreads(input: {
+@@ -735,6 +737,15 @@ function useSidebarThreads(input: {
      toggleSnoozedShelf: () => setSnoozedShelfExpanded((value) => !value),
      workingShelfExpanded,
      toggleWorkingShelf: () => setWorkingShelfExpanded((value) => !value),
@@ -26327,7 +26328,7 @@ index 51e109708..cbe663b02 100644
      projectFolders,
      toggleProjectFolder: (group: SidebarProjectSnapshot) => {
        const keys = sidebarFolderExpansionKeys(group);
-@@ -1499,6 +1510,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -1515,6 +1526,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
      toggleSnoozedShelf,
      workingShelfExpanded,
      toggleWorkingShelf,
@@ -26335,7 +26336,7 @@ index 51e109708..cbe663b02 100644
      projectFolders,
      toggleProjectFolder,
      toggleProjectFolderShowAll,
-@@ -1533,20 +1545,35 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -1551,25 +1563,40 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
    });
  
    const setThreadGroups = useSetThreadGroups();
@@ -26373,6 +26374,11 @@ index 51e109708..cbe663b02 100644
 +    settledThreads,
 +    loadedThreads: threads,
 +  });
+   // An archived, deleted or filtered row takes its editor along without a blur. End the rename, or
+   // the editor would take focus when the row returns.
+   if (renamingThreadKey !== null && !orderedThreadKeys.includes(renamingThreadKey)) {
+     setRenamingThreadRef(null);
+   }
 +  const handleExpandAll = (expanded: boolean) => {
 +    setSectionsExpanded(expanded);
 +    // Groups in closed sections too, so opening a section later shows the same choice.
@@ -26385,7 +26391,7 @@ index 51e109708..cbe663b02 100644
    const pinnedByGroup = pinnedThreadsByGroup(threads);
    const groupPinTargets = (outline: Parameters<typeof SidebarThreadGroup>[0]["outline"]) =>
      threadGroupPinTargets(
-@@ -3422,6 +3449,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -3473,6 +3500,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
            thread.environmentId,
            messages,
          );
@@ -26393,7 +26399,7 @@ index 51e109708..cbe663b02 100644
          // The menu item the user reads decides the action, also when the pop-out closes meanwhile.
          const wasPoppedOut = isThreadPoppedOut(threadRef);
          const clicked = await settlePromise(() =>
-@@ -3466,6 +3494,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -3517,6 +3545,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                    titleRegeneration: configLoaded,
                  },
                  snoozePresets,
@@ -26401,7 +26407,7 @@ index 51e109708..cbe663b02 100644
                  confirmsDelete: confirmThreadDelete,
                },
                messages,
-@@ -3512,6 +3541,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -3566,6 +3595,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
            case "unsettle":
              attemptUnsettle(threadRef);
              return;
@@ -26413,7 +26419,7 @@ index 51e109708..cbe663b02 100644
            case "unsnooze":
              attemptUnsnooze(threadRef);
              return;
-@@ -3832,6 +3866,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
+@@ -3886,6 +3920,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                    onOpenAddProject={openAddProjectCommandPalette}
                  />
                }
@@ -26422,7 +26428,7 @@ index 51e109708..cbe663b02 100644
                newThreadDisabled={projects.length === 0}
                newThreadShortcutLabel={newThreadShortcutLabel}
 diff --git a/apps/web/src/components/T3Wordmark.tsx b/apps/web/src/components/T3Wordmark.tsx
-index b70b60826..0d1ea15e5 100644
+index b70b6082..0d1ea15e 100644
 --- a/apps/web/src/components/T3Wordmark.tsx
 +++ b/apps/web/src/components/T3Wordmark.tsx
 @@ -1,11 +1,23 @@
@@ -26454,7 +26460,7 @@ index b70b60826..0d1ea15e5 100644
    );
  }
 diff --git a/apps/web/src/components/chat/RightPanelSurfaceContent.tsx b/apps/web/src/components/chat/RightPanelSurfaceContent.tsx
-index 5579c7822..832a60947 100644
+index 5579c782..832a6094 100644
 --- a/apps/web/src/components/chat/RightPanelSurfaceContent.tsx
 +++ b/apps/web/src/components/chat/RightPanelSurfaceContent.tsx
 @@ -15,6 +15,7 @@ import { lazy, Suspense, useState } from "react";
@@ -26475,10 +26481,10 @@ index 5579c7822..832a60947 100644
        // Not lazy: revealing a suspended tiptap editor tears down its view and crashes the composer.
        return (
 diff --git a/apps/web/src/components/chat/ThreadRelationshipsControl.tsx b/apps/web/src/components/chat/ThreadRelationshipsControl.tsx
-index 02e7fca95..783a4cd08 100644
+index 0215adad..b774068e 100644
 --- a/apps/web/src/components/chat/ThreadRelationshipsControl.tsx
 +++ b/apps/web/src/components/chat/ThreadRelationshipsControl.tsx
-@@ -55,6 +55,7 @@ import {
+@@ -52,6 +52,7 @@ import {
    GitForkIcon,
    MessagesSquareIcon,
    MoreHorizontalIcon,
@@ -26486,7 +26492,7 @@ index 02e7fca95..783a4cd08 100644
    PanelRightIcon,
    PlusIcon,
    SquareIcon,
-@@ -1233,8 +1234,23 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
+@@ -1249,8 +1250,23 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
            }
            data-thread-relationships-panel
            actions={
@@ -26512,7 +26518,7 @@ index 02e7fca95..783a4cd08 100644
                    <SharedTooltipTrigger
                      render={
 diff --git a/apps/web/src/components/sidebar/SidebarChrome.tsx b/apps/web/src/components/sidebar/SidebarChrome.tsx
-index 8999090de..ad1719329 100644
+index 8999090d..ad171932 100644
 --- a/apps/web/src/components/sidebar/SidebarChrome.tsx
 +++ b/apps/web/src/components/sidebar/SidebarChrome.tsx
 @@ -205,15 +205,18 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
@@ -26538,10 +26544,10 @@ index 8999090de..ad1719329 100644
      </span>
    );
 diff --git a/apps/web/src/components/sidebar/SidebarDraftBlock.tsx b/apps/web/src/components/sidebar/SidebarDraftBlock.tsx
-index d075aa79b..e32700bbd 100644
+index f0a89691..e496255c 100644
 --- a/apps/web/src/components/sidebar/SidebarDraftBlock.tsx
 +++ b/apps/web/src/components/sidebar/SidebarDraftBlock.tsx
-@@ -244,7 +244,6 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
+@@ -227,7 +227,6 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
            style={{ "--sidebar-card-height": props.cardHeight } as CSSProperties}
          >
            <div className="flex h-5 min-w-0 items-center gap-1.5">
@@ -26549,7 +26555,7 @@ index d075aa79b..e32700bbd 100644
              {props.project ? (
                <ProjectFavicon
                  project={props.project}
-@@ -260,10 +259,18 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
+@@ -243,10 +242,18 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
              </span>
              <span
                className={cn(
@@ -26571,7 +26577,7 @@ index d075aa79b..e32700bbd 100644
                    <button
 diff --git a/apps/web/src/components/sidebar/SidebarNestedSubagents.test.ts b/apps/web/src/components/sidebar/SidebarNestedSubagents.test.ts
 new file mode 100644
-index 000000000..10b841578
+index 00000000..10b84157
 --- /dev/null
 +++ b/apps/web/src/components/sidebar/SidebarNestedSubagents.test.ts
 @@ -0,0 +1,47 @@
@@ -26624,7 +26630,7 @@ index 000000000..10b841578
 +});
 diff --git a/apps/web/src/components/sidebar/SidebarNestedSubagents.tsx b/apps/web/src/components/sidebar/SidebarNestedSubagents.tsx
 new file mode 100644
-index 000000000..81ab3cfcb
+index 00000000..81ab3cfc
 --- /dev/null
 +++ b/apps/web/src/components/sidebar/SidebarNestedSubagents.tsx
 @@ -0,0 +1,498 @@
@@ -27127,10 +27133,10 @@ index 000000000..81ab3cfcb
 +  );
 +}
 diff --git a/apps/web/src/components/sidebar/SidebarThreadGroup.tsx b/apps/web/src/components/sidebar/SidebarThreadGroup.tsx
-index 9fe3b4e18..17d5a95ce 100644
+index 7bb0fae1..92a67cd9 100644
 --- a/apps/web/src/components/sidebar/SidebarThreadGroup.tsx
 +++ b/apps/web/src/components/sidebar/SidebarThreadGroup.tsx
-@@ -219,6 +219,17 @@ export function useSidebarOutlines(input: {
+@@ -220,6 +220,17 @@ export function useSidebarOutlines(input: {
          : [...ids, key].slice(-MAX_COLLAPSED_GROUPS),
      );
    };
@@ -27148,7 +27154,7 @@ index 9fe3b4e18..17d5a95ce 100644
    const outlines = sidebarOutlines(
      input.sections,
      new Set(stored),
-@@ -236,6 +247,7 @@ export function useSidebarOutlines(input: {
+@@ -237,6 +248,7 @@ export function useSidebarOutlines(input: {
        [...outlines.values()].map((outline) => [outline.group.id, outline]),
      ),
      toggleGroup,
@@ -27157,7 +27163,7 @@ index 9fe3b4e18..17d5a95ce 100644
      orderedThreadKeys: threadKeys.filter(
        (key) => key === routeKey || !outlines.get(key)?.collapsed,
 diff --git a/apps/web/src/components/sidebar/SidebarThreadHeader.tsx b/apps/web/src/components/sidebar/SidebarThreadHeader.tsx
-index 71e24284b..0676aadf5 100644
+index 71e24284..0676aadf 100644
 --- a/apps/web/src/components/sidebar/SidebarThreadHeader.tsx
 +++ b/apps/web/src/components/sidebar/SidebarThreadHeader.tsx
 @@ -1,5 +1,11 @@
@@ -27209,7 +27215,7 @@ index 71e24284b..0676aadf5 100644
          <SidebarHeaderIconButton
            label={gt`New thread`}
 diff --git a/apps/web/src/components/sidebar/SidebarThreadRow.tsx b/apps/web/src/components/sidebar/SidebarThreadRow.tsx
-index c0100efff..05ccd80c8 100644
+index f7f47ccb..20f7e1f5 100644
 --- a/apps/web/src/components/sidebar/SidebarThreadRow.tsx
 +++ b/apps/web/src/components/sidebar/SidebarThreadRow.tsx
 @@ -31,6 +31,7 @@ import {
@@ -27251,7 +27257,7 @@ index c0100efff..05ccd80c8 100644
    const pinIndicator = showPin ? (
      props.pinningSupported && canOperateThread && !sortable?.isDragging ? (
        <SharedTooltipTrigger
-@@ -1972,7 +1997,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+@@ -1982,7 +2007,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                    ? "flex flex-col justify-center px-2.5 py-1.5"
                    : "flex h-9 items-center gap-2.5 px-2.5",
                  // Lines titles up with the folder name, past its chevron and icon.
@@ -27260,7 +27266,7 @@ index c0100efff..05ccd80c8 100644
                )}
                onClick={handleClick}
                onPointerEnter={intentPrefetch.onPointerEnter}
-@@ -1984,6 +2009,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+@@ -1994,6 +2019,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
              />
            }
          >
@@ -27268,7 +27274,7 @@ index c0100efff..05ccd80c8 100644
            {/* `contents` keeps one-line rows a single flex row. */}
            <div className={multiline ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
              {inFolder || !shows("projectIcon") ? null : (
-@@ -2004,7 +2030,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+@@ -2014,7 +2040,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                </span>
              )}
              {outline && shows("projectIcon") ? projectFavicon : null}
@@ -27276,7 +27282,7 @@ index c0100efff..05ccd80c8 100644
              {title}
              {outline ? (
                // The title keeps most of the line: a long machine name truncates first.
-@@ -2014,6 +2039,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+@@ -2024,6 +2049,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
              ) : multiline ? (
                titleLineItems
              ) : null}
@@ -27284,7 +27290,7 @@ index c0100efff..05ccd80c8 100644
              {pinIndicator}
              {hostPressureIcon}
              {multiline || !shows("terminals") ? null : terminalStatusIcon}
-@@ -2167,6 +2193,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+@@ -2177,6 +2203,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
            </div>
            {multiline ? metaLine : null}
          </ThreadHoverCardTrigger>
@@ -27292,7 +27298,7 @@ index c0100efff..05ccd80c8 100644
        </li>
      );
    }
-@@ -2211,6 +2238,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+@@ -2221,6 +2248,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
            />
          }
        >
@@ -27300,7 +27306,7 @@ index c0100efff..05ccd80c8 100644
          {/* Set through a class, not an inline height: without app CSS (browser tests), the
              unstyled contents would overflow a fixed height onto the next card. */}
          <div
-@@ -2234,7 +2262,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+@@ -2244,7 +2272,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                  LINE_BADGE_ROOM_CLASS_NAME,
                )}
              >
@@ -27308,7 +27314,7 @@ index c0100efff..05ccd80c8 100644
                {renderLine("top", topTokens.slice(0, leadingTopTokens))}
                {/* Left of the status slot, the pin would slide when hover swaps the
                    label for the wider row controls. */}
-@@ -2263,9 +2290,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+@@ -2273,9 +2300,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                            // put it.
                            snoozeMenuOpen && "absolute right-0 opacity-0",
                          ),
@@ -27321,7 +27327,7 @@ index c0100efff..05ccd80c8 100644
                    {statusInSlot && statusNode !== null ? (
                      statusNode
                    ) : timeInStatusSlot ? (
-@@ -2357,6 +2386,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
+@@ -2367,6 +2396,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
            {metaLine}
          </div>
        </ThreadHoverCardTrigger>
@@ -27330,7 +27336,7 @@ index c0100efff..05ccd80c8 100644
    );
  });
 diff --git a/apps/web/src/components/threadActionMenu.logic.ts b/apps/web/src/components/threadActionMenu.logic.ts
-index 3a8301a9f..94d5057f4 100644
+index 8a7d60b2..626e0079 100644
 --- a/apps/web/src/components/threadActionMenu.logic.ts
 +++ b/apps/web/src/components/threadActionMenu.logic.ts
 @@ -16,6 +16,7 @@ export type ThreadActionMenuId =
@@ -27358,7 +27364,7 @@ index 3a8301a9f..94d5057f4 100644
      action === "snooze" ||
      action === "unsnooze" ||
      action.startsWith("snooze:")
-@@ -412,6 +416,15 @@ export function buildSidebarThreadMenuItems(
+@@ -415,6 +419,15 @@ export function buildSidebarThreadMenuItems(
                  id: "settle" as const,
                  label: resolve(msg({ context: "verb, settle the thread" })`Settle`),
                },
@@ -27375,7 +27381,7 @@ index 3a8301a9f..94d5057f4 100644
        : []),
      ...(state.hasCompletedRun && !state.isRunning
 diff --git a/apps/web/src/components/ui/standalone-page.tsx b/apps/web/src/components/ui/standalone-page.tsx
-index 987c4c09a..7102f8d40 100644
+index 987c4c09..7102f8d4 100644
 --- a/apps/web/src/components/ui/standalone-page.tsx
 +++ b/apps/web/src/components/ui/standalone-page.tsx
 @@ -23,10 +23,15 @@ export function StandalonePageHeader({
@@ -27400,7 +27406,7 @@ index 987c4c09a..7102f8d40 100644
        </div>
 diff --git a/apps/web/src/components/workflowGraph/WorkflowGraph.tsx b/apps/web/src/components/workflowGraph/WorkflowGraph.tsx
 new file mode 100644
-index 000000000..4aa449e82
+index 00000000..4aa449e8
 --- /dev/null
 +++ b/apps/web/src/components/workflowGraph/WorkflowGraph.tsx
 @@ -0,0 +1,546 @@
@@ -27952,7 +27958,7 @@ index 000000000..4aa449e82
 +}
 diff --git a/apps/web/src/components/workflowGraph/WorkflowPanel.tsx b/apps/web/src/components/workflowGraph/WorkflowPanel.tsx
 new file mode 100644
-index 000000000..2aabc5d26
+index 00000000..2aabc5d2
 --- /dev/null
 +++ b/apps/web/src/components/workflowGraph/WorkflowPanel.tsx
 @@ -0,0 +1,473 @@
@@ -28431,7 +28437,7 @@ index 000000000..2aabc5d26
 +}
 diff --git a/apps/web/src/components/workflowGraph/workflowFlow.test.ts b/apps/web/src/components/workflowGraph/workflowFlow.test.ts
 new file mode 100644
-index 000000000..da32189e7
+index 00000000..da32189e
 --- /dev/null
 +++ b/apps/web/src/components/workflowGraph/workflowFlow.test.ts
 @@ -0,0 +1,213 @@
@@ -28650,7 +28656,7 @@ index 000000000..da32189e7
 +});
 diff --git a/apps/web/src/components/workflowGraph/workflowFlow.ts b/apps/web/src/components/workflowGraph/workflowFlow.ts
 new file mode 100644
-index 000000000..9a659db66
+index 00000000..9a659db6
 --- /dev/null
 +++ b/apps/web/src/components/workflowGraph/workflowFlow.ts
 @@ -0,0 +1,471 @@
@@ -29127,7 +29133,7 @@ index 000000000..9a659db66
 +}
 diff --git a/apps/web/src/components/workflowGraph/workflowScope.browser.test.tsx b/apps/web/src/components/workflowGraph/workflowScope.browser.test.tsx
 new file mode 100644
-index 000000000..0f88b5757
+index 00000000..0f88b575
 --- /dev/null
 +++ b/apps/web/src/components/workflowGraph/workflowScope.browser.test.tsx
 @@ -0,0 +1,232 @@
@@ -29364,7 +29370,7 @@ index 000000000..0f88b5757
 +  expect(card("badend")).not.toMatch(/NaN|\d+[smh]\b/);
 +});
 diff --git a/apps/web/src/components/workflows/WorkflowsPage.tsx b/apps/web/src/components/workflows/WorkflowsPage.tsx
-index 853980a68..9623bc5d3 100644
+index 853980a6..9623bc5d 100644
 --- a/apps/web/src/components/workflows/WorkflowsPage.tsx
 +++ b/apps/web/src/components/workflows/WorkflowsPage.tsx
 @@ -36,6 +36,7 @@ import {
@@ -29451,15 +29457,15 @@ index 853980a68..9623bc5d3 100644
                fallback={
                  <p className="p-6 text-sm text-muted-foreground" role="status">
 diff --git a/apps/web/src/i18n/translations/de.json b/apps/web/src/i18n/translations/de.json
-index 7ad901c91..ba0cb4190 100644
+index d8e614e7..560b6bb6 100644
 --- a/apps/web/src/i18n/translations/de.json
 +++ b/apps/web/src/i18n/translations/de.json
-@@ -13393,5 +13393,26 @@
-   "bb1270b2126e33f3": ["Auf ", ["count"], " Umgebungen"],
-   "7411bdeb7cecff5d": ["Alle anderen Clients auf ", ["environment"], " abmelden?"],
-   "a3ba97233cdeb61c": ["Alle anderen Clients auf ", ["count"], " Umgebungen abmelden?"],
--  "5effc6199cade99e": ["Verknüpfungen von anderen Rechnern funktionieren dann nicht mehr: ", ["machines"], "."]
-+  "5effc6199cade99e": ["Verknüpfungen von anderen Rechnern funktionieren dann nicht mehr: ", ["machines"], "."],
+@@ -13515,5 +13515,26 @@
+   "b6a3887f9f88accc": ["Gemischt · verbunden auf ", ["count"], " von ", ["total"]],
+   "48f84d1e9a268072": ["Gemischt · angemeldet auf ", ["count"], " von ", ["total"]],
+   "e093287cf174e3bb": "Keine Berechtigung zum Ändern",
+-  "2b2a670d42a82cb0": "Ausgeschaltet"
++  "2b2a670d42a82cb0": "Ausgeschaltet",
 +  "62b21aa03339236f": "Alle einklappen",
 +  "b9f013faa0494d8b": "Alle ausklappen",
 +  "e4e1267f9fe51c83": ["Nebenchats und Subagenten von ", ["title"]],
@@ -29483,15 +29489,15 @@ index 7ad901c91..ba0cb4190 100644
 +  "323fc526e0ca471b": "Alle Nebenchats erledigen"
  }
 diff --git a/apps/web/src/i18n/translations/en.json b/apps/web/src/i18n/translations/en.json
-index d25251dd9..a59fdca6a 100644
+index 0e3dbf3e..5ac66778 100644
 --- a/apps/web/src/i18n/translations/en.json
 +++ b/apps/web/src/i18n/translations/en.json
-@@ -12605,5 +12605,26 @@
-   "bb1270b2126e33f3": ["On ", ["count"], " environments"],
-   "7411bdeb7cecff5d": ["Sign out all other clients on ", ["environment"], "?"],
-   "a3ba97233cdeb61c": ["Sign out all other clients on ", ["count"], " environments?"],
--  "5effc6199cade99e": ["Links from other machines stop working: ", ["machines"], "."]
-+  "5effc6199cade99e": ["Links from other machines stop working: ", ["machines"], "."],
+@@ -12727,5 +12727,26 @@
+   "b6a3887f9f88accc": ["Mixed · connected on ", ["count"], " of ", ["total"]],
+   "48f84d1e9a268072": ["Mixed · signed in on ", ["count"], " of ", ["total"]],
+   "e093287cf174e3bb": "No permission to change it",
+-  "2b2a670d42a82cb0": "Turned off"
++  "2b2a670d42a82cb0": "Turned off",
 +  "62b21aa03339236f": "Collapse all",
 +  "b9f013faa0494d8b": "Expand all",
 +  "e4e1267f9fe51c83": ["Side chats and subagents of ", ["title"]],
@@ -29515,15 +29521,15 @@ index d25251dd9..a59fdca6a 100644
 +  "323fc526e0ca471b": "Settle all side chats"
  }
 diff --git a/apps/web/src/i18n/translations/es.json b/apps/web/src/i18n/translations/es.json
-index 7ba408841..6fa9071dc 100644
+index b2b17b35..ead6e0cc 100644
 --- a/apps/web/src/i18n/translations/es.json
 +++ b/apps/web/src/i18n/translations/es.json
-@@ -13139,5 +13139,26 @@
-   "bb1270b2126e33f3": ["En ", ["count"], " entornos"],
-   "7411bdeb7cecff5d": ["¿Cerrar la sesión de los demás clientes en ", ["environment"], "?"],
-   "a3ba97233cdeb61c": ["¿Cerrar la sesión de los demás clientes en ", ["count"], " entornos?"],
--  "5effc6199cade99e": ["Los vínculos de otros equipos dejan de funcionar: ", ["machines"], "."]
-+  "5effc6199cade99e": ["Los vínculos de otros equipos dejan de funcionar: ", ["machines"], "."],
+@@ -13267,5 +13267,26 @@
+   "b6a3887f9f88accc": ["Mixto · conectado en ", ["count"], " de ", ["total"]],
+   "48f84d1e9a268072": ["Mixto · sesión iniciada en ", ["count"], " de ", ["total"]],
+   "e093287cf174e3bb": "Sin permiso para cambiarlo",
+-  "2b2a670d42a82cb0": "Desactivado"
++  "2b2a670d42a82cb0": "Desactivado",
 +  "62b21aa03339236f": "Contraer todo",
 +  "b9f013faa0494d8b": "Expandir todo",
 +  "e4e1267f9fe51c83": ["Chats laterales y subagentes de ", ["title"]],
@@ -29547,15 +29553,15 @@ index 7ba408841..6fa9071dc 100644
 +  "323fc526e0ca471b": "Resolver todos los chats laterales"
  }
 diff --git a/apps/web/src/i18n/translations/fr.json b/apps/web/src/i18n/translations/fr.json
-index 5f2136e8c..453799003 100644
+index 9bf82b70..793e67c2 100644
 --- a/apps/web/src/i18n/translations/fr.json
 +++ b/apps/web/src/i18n/translations/fr.json
-@@ -13198,5 +13198,26 @@
-   "bb1270b2126e33f3": ["Sur ", ["count"], " environnements"],
-   "7411bdeb7cecff5d": ["Déconnecter tous les autres clients sur ", ["environment"], " ?"],
-   "a3ba97233cdeb61c": ["Déconnecter tous les autres clients sur ", ["count"], " environnements ?"],
--  "5effc6199cade99e": ["Les liens d’autres machines cessent de fonctionner : ", ["machines"], "."]
-+  "5effc6199cade99e": ["Les liens d’autres machines cessent de fonctionner : ", ["machines"], "."],
+@@ -13320,5 +13320,26 @@
+   "b6a3887f9f88accc": ["Mixte · connecté sur ", ["count"], " sur ", ["total"]],
+   "48f84d1e9a268072": ["Mixte · connecté sur ", ["count"], " sur ", ["total"]],
+   "e093287cf174e3bb": "Pas d'autorisation de le modifier",
+-  "2b2a670d42a82cb0": "Désactivé"
++  "2b2a670d42a82cb0": "Désactivé",
 +  "62b21aa03339236f": "Tout réduire",
 +  "b9f013faa0494d8b": "Tout développer",
 +  "e4e1267f9fe51c83": ["Discussions annexes et sous-agents de ", ["title"]],
@@ -29579,15 +29585,15 @@ index 5f2136e8c..453799003 100644
 +  "323fc526e0ca471b": "Clore toutes les discussions annexes"
  }
 diff --git a/apps/web/src/i18n/translations/ja.json b/apps/web/src/i18n/translations/ja.json
-index 47ddfa97c..c14f891c1 100644
+index 1fe64df6..e57b7930 100644
 --- a/apps/web/src/i18n/translations/ja.json
 +++ b/apps/web/src/i18n/translations/ja.json
-@@ -13221,5 +13221,26 @@
-   "bb1270b2126e33f3": [["count"], " 個の環境"],
-   "7411bdeb7cecff5d": [["environment"], " の他のクライアントをすべてサインアウトしますか？"],
-   "a3ba97233cdeb61c": [["count"], " 個の環境で他のクライアントをすべてサインアウトしますか？"],
--  "5effc6199cade99e": ["他のマシンからのリンクは使えなくなります：", ["machines"], "。"]
-+  "5effc6199cade99e": ["他のマシンからのリンクは使えなくなります：", ["machines"], "。"],
+@@ -13343,5 +13343,26 @@
+   "b6a3887f9f88accc": ["混在 · 接続済み ", ["count"], " / ", ["total"]],
+   "48f84d1e9a268072": ["混在 · サインイン済み ", ["count"], " / ", ["total"]],
+   "e093287cf174e3bb": "変更する権限がありません",
+-  "2b2a670d42a82cb0": "オフ"
++  "2b2a670d42a82cb0": "オフ",
 +  "62b21aa03339236f": "すべて折りたたむ",
 +  "b9f013faa0494d8b": "すべて展開",
 +  "e4e1267f9fe51c83": [["title"], " のサイドチャットとサブエージェント"],
@@ -29611,15 +29617,15 @@ index 47ddfa97c..c14f891c1 100644
 +  "323fc526e0ca471b": "すべてのサイドチャットを対応済みにする"
  }
 diff --git a/apps/web/src/i18n/translations/ko.json b/apps/web/src/i18n/translations/ko.json
-index 99f709458..06e3156ef 100644
+index 9c3816e2..baed61da 100644
 --- a/apps/web/src/i18n/translations/ko.json
 +++ b/apps/web/src/i18n/translations/ko.json
-@@ -12379,5 +12379,26 @@
-   "bb1270b2126e33f3": ["환경 ", ["count"], "개에서"],
-   "7411bdeb7cecff5d": [["environment"], "에서 다른 클라이언트를 모두 로그아웃할까요?"],
-   "a3ba97233cdeb61c": ["환경 ", ["count"], "개에서 다른 클라이언트를 모두 로그아웃할까요?"],
--  "5effc6199cade99e": ["다른 컴퓨터에서의 연결이 작동하지 않게 됩니다: ", ["machines"], "."]
-+  "5effc6199cade99e": ["다른 컴퓨터에서의 연결이 작동하지 않게 됩니다: ", ["machines"], "."],
+@@ -12501,5 +12501,26 @@
+   "b6a3887f9f88accc": ["혼합 · 연결됨 ", ["count"], " / ", ["total"]],
+   "48f84d1e9a268072": ["혼합 · 로그인됨 ", ["count"], " / ", ["total"]],
+   "e093287cf174e3bb": "변경 권한 없음",
+-  "2b2a670d42a82cb0": "꺼짐"
++  "2b2a670d42a82cb0": "꺼짐",
 +  "62b21aa03339236f": "모두 접기",
 +  "b9f013faa0494d8b": "모두 펼치기",
 +  "e4e1267f9fe51c83": [["title"], "의 사이드 채팅과 서브에이전트"],
@@ -29643,15 +29649,15 @@ index 99f709458..06e3156ef 100644
 +  "323fc526e0ca471b": "모든 사이드 채팅 정리"
  }
 diff --git a/apps/web/src/i18n/translations/pl.json b/apps/web/src/i18n/translations/pl.json
-index 80931a668..a50121c3d 100644
+index dfbf1868..f7f1cac8 100644
 --- a/apps/web/src/i18n/translations/pl.json
 +++ b/apps/web/src/i18n/translations/pl.json
-@@ -13953,5 +13953,26 @@
-   "bb1270b2126e33f3": ["W środowiskach: ", ["count"]],
-   "7411bdeb7cecff5d": ["Wylogować wszystkich pozostałych klientów na ", ["environment"], "?"],
-   "a3ba97233cdeb61c": ["Wylogować wszystkich pozostałych klientów w środowiskach (", ["count"], ")?"],
--  "5effc6199cade99e": ["Połączenia z innych komputerów przestaną działać: ", ["machines"], "."]
-+  "5effc6199cade99e": ["Połączenia z innych komputerów przestaną działać: ", ["machines"], "."],
+@@ -14134,5 +14134,26 @@
+   "b6a3887f9f88accc": ["Różnie · połączono na ", ["count"], " z ", ["total"]],
+   "48f84d1e9a268072": ["Różnie · zalogowano na ", ["count"], " z ", ["total"]],
+   "e093287cf174e3bb": "Brak uprawnień do zmiany",
+-  "2b2a670d42a82cb0": "Wyłączone"
++  "2b2a670d42a82cb0": "Wyłączone",
 +  "62b21aa03339236f": "Zwiń wszystko",
 +  "b9f013faa0494d8b": "Rozwiń wszystko",
 +  "e4e1267f9fe51c83": ["Rozmowy boczne i subagenci wątku ", ["title"]],
@@ -29675,15 +29681,15 @@ index 80931a668..a50121c3d 100644
 +  "323fc526e0ca471b": "Dokończ wszystkie czaty boczne"
  }
 diff --git a/apps/web/src/i18n/translations/pt-BR.json b/apps/web/src/i18n/translations/pt-BR.json
-index 5e9a7fe2a..35f8c366b 100644
+index 5435348f..94fbd4dc 100644
 --- a/apps/web/src/i18n/translations/pt-BR.json
 +++ b/apps/web/src/i18n/translations/pt-BR.json
-@@ -13099,5 +13099,26 @@
-   "bb1270b2126e33f3": ["Em ", ["count"], " ambientes"],
-   "7411bdeb7cecff5d": ["Desconectar todos os outros clientes em ", ["environment"], "?"],
-   "a3ba97233cdeb61c": ["Desconectar todos os outros clientes em ", ["count"], " ambientes?"],
--  "5effc6199cade99e": ["Os vínculos de outras máquinas param de funcionar: ", ["machines"], "."]
-+  "5effc6199cade99e": ["Os vínculos de outras máquinas param de funcionar: ", ["machines"], "."],
+@@ -13221,5 +13221,26 @@
+   "b6a3887f9f88accc": ["Misto · conectado em ", ["count"], " de ", ["total"]],
+   "48f84d1e9a268072": ["Misto · conectado em ", ["count"], " de ", ["total"]],
+   "e093287cf174e3bb": "Sem permissão para alterar",
+-  "2b2a670d42a82cb0": "Desativado"
++  "2b2a670d42a82cb0": "Desativado",
 +  "62b21aa03339236f": "Recolher tudo",
 +  "b9f013faa0494d8b": "Expandir tudo",
 +  "e4e1267f9fe51c83": ["Chats paralelos e subagentes de ", ["title"]],
@@ -29707,15 +29713,15 @@ index 5e9a7fe2a..35f8c366b 100644
 +  "323fc526e0ca471b": "Concluir todos os chats paralelos"
  }
 diff --git a/apps/web/src/i18n/translations/ru.json b/apps/web/src/i18n/translations/ru.json
-index ead24dd3e..bcd4aca92 100644
+index acf81dbf..98ef468e 100644
 --- a/apps/web/src/i18n/translations/ru.json
 +++ b/apps/web/src/i18n/translations/ru.json
-@@ -13883,5 +13883,26 @@
-   "bb1270b2126e33f3": ["В средах: ", ["count"]],
-   "7411bdeb7cecff5d": ["Выйти на всех остальных клиентах в ", ["environment"], "?"],
-   "a3ba97233cdeb61c": ["Выйти на всех остальных клиентах в средах (", ["count"], ")?"],
--  "5effc6199cade99e": ["Связи с других компьютеров перестанут работать: ", ["machines"], "."]
-+  "5effc6199cade99e": ["Связи с других компьютеров перестанут работать: ", ["machines"], "."],
+@@ -14016,5 +14016,26 @@
+   "b6a3887f9f88accc": ["Различается · подключено на ", ["count"], " из ", ["total"]],
+   "48f84d1e9a268072": ["Различается · вход выполнен на ", ["count"], " из ", ["total"]],
+   "e093287cf174e3bb": "Нет прав на изменение",
+-  "2b2a670d42a82cb0": "Выключен"
++  "2b2a670d42a82cb0": "Выключен",
 +  "62b21aa03339236f": "Свернуть все",
 +  "b9f013faa0494d8b": "Развернуть все",
 +  "e4e1267f9fe51c83": ["Боковые чаты и субагенты: ", ["title"]],
@@ -29739,15 +29745,15 @@ index ead24dd3e..bcd4aca92 100644
 +  "323fc526e0ca471b": "Разобрать все боковые чаты"
  }
 diff --git a/apps/web/src/i18n/translations/sv.json b/apps/web/src/i18n/translations/sv.json
-index 567a6dec5..37acbc991 100644
+index 4e81857b..3142f547 100644
 --- a/apps/web/src/i18n/translations/sv.json
 +++ b/apps/web/src/i18n/translations/sv.json
-@@ -12879,5 +12879,26 @@
-   "bb1270b2126e33f3": ["På ", ["count"], " miljöer"],
-   "7411bdeb7cecff5d": ["Logga ut alla andra klienter på ", ["environment"], "?"],
-   "a3ba97233cdeb61c": ["Logga ut alla andra klienter på ", ["count"], " miljöer?"],
--  "5effc6199cade99e": ["Länkar från andra datorer slutar fungera: ", ["machines"], "."]
-+  "5effc6199cade99e": ["Länkar från andra datorer slutar fungera: ", ["machines"], "."],
+@@ -13001,5 +13001,26 @@
+   "b6a3887f9f88accc": ["Blandat · ansluten på ", ["count"], " av ", ["total"]],
+   "48f84d1e9a268072": ["Blandat · inloggad på ", ["count"], " av ", ["total"]],
+   "e093287cf174e3bb": "Ingen behörighet att ändra",
+-  "2b2a670d42a82cb0": "Avstängd"
++  "2b2a670d42a82cb0": "Avstängd",
 +  "62b21aa03339236f": "Fäll ihop alla",
 +  "b9f013faa0494d8b": "Fäll ut alla",
 +  "e4e1267f9fe51c83": ["Sidochattar och subagenter till ", ["title"]],
@@ -29771,15 +29777,15 @@ index 567a6dec5..37acbc991 100644
 +  "323fc526e0ca471b": "Markera alla sidochattar som klara"
  }
 diff --git a/apps/web/src/i18n/translations/zh.json b/apps/web/src/i18n/translations/zh.json
-index 49e2ffd2b..a19abc065 100644
+index f6bda95a..20bd6d88 100644
 --- a/apps/web/src/i18n/translations/zh.json
 +++ b/apps/web/src/i18n/translations/zh.json
-@@ -12166,5 +12166,26 @@
-   "bb1270b2126e33f3": ["在 ", ["count"], " 个环境上"],
-   "7411bdeb7cecff5d": ["退出 ", ["environment"], " 上的其他所有客户端？"],
-   "a3ba97233cdeb61c": ["退出 ", ["count"], " 个环境上的其他所有客户端？"],
--  "5effc6199cade99e": ["来自其他机器的关联将失效：", ["machines"], "。"]
-+  "5effc6199cade99e": ["来自其他机器的关联将失效：", ["machines"], "。"],
+@@ -12288,5 +12288,26 @@
+   "b6a3887f9f88accc": ["不一致 · 已连接 ", ["count"], " / ", ["total"]],
+   "48f84d1e9a268072": ["不一致 · 已登录 ", ["count"], " / ", ["total"]],
+   "e093287cf174e3bb": "无权更改",
+-  "2b2a670d42a82cb0": "已关闭"
++  "2b2a670d42a82cb0": "已关闭",
 +  "62b21aa03339236f": "全部折叠",
 +  "b9f013faa0494d8b": "全部展开",
 +  "e4e1267f9fe51c83": [["title"], " 的侧聊和子智能体"],
@@ -29803,7 +29809,7 @@ index 49e2ffd2b..a19abc065 100644
 +  "323fc526e0ca471b": "搞定所有侧聊"
  }
 diff --git a/apps/web/src/lib/copyThreadReference.ts b/apps/web/src/lib/copyThreadReference.ts
-index b3f6267a0..ba8ffc8d9 100644
+index b3f6267a..ba8ffc8d 100644
 --- a/apps/web/src/lib/copyThreadReference.ts
 +++ b/apps/web/src/lib/copyThreadReference.ts
 @@ -323,6 +323,7 @@ export function resolveActiveReferenceCopyTarget(
@@ -29815,7 +29821,7 @@ index b3f6267a0..ba8ffc8d9 100644
        case "terminal":
        case "workflow-run":
 diff --git a/apps/web/src/lib/sidebarTree.browser.test.ts b/apps/web/src/lib/sidebarTree.browser.test.ts
-index 87eb4e902..fd2231015 100644
+index 87eb4e90..fd223101 100644
 --- a/apps/web/src/lib/sidebarTree.browser.test.ts
 +++ b/apps/web/src/lib/sidebarTree.browser.test.ts
 @@ -79,6 +79,30 @@ describe("sidebar keyboard navigation", () => {
@@ -29850,7 +29856,7 @@ index 87eb4e902..fd2231015 100644
      using tree = setup();
      const first = tree.row("first");
 diff --git a/apps/web/src/lib/sidebarTree.ts b/apps/web/src/lib/sidebarTree.ts
-index 6440a8546..66c7ea97e 100644
+index f6c595a2..e6f6d3de 100644
 --- a/apps/web/src/lib/sidebarTree.ts
 +++ b/apps/web/src/lib/sidebarTree.ts
 @@ -34,6 +34,12 @@ export function installSidebarTree(root: HTMLElement) {
@@ -29884,7 +29890,7 @@ index 6440a8546..66c7ea97e 100644
            target = rows.find(
              (candidate) => candidate.dataset.sidebarRow === row.dataset.sidebarParent,
 diff --git a/apps/web/src/rightPanelStore.ts b/apps/web/src/rightPanelStore.ts
-index 81e5477c9..7b4d6503a 100644
+index 3f112f52..cae7369e 100644
 --- a/apps/web/src/rightPanelStore.ts
 +++ b/apps/web/src/rightPanelStore.ts
 @@ -30,6 +30,7 @@ const RIGHT_PANEL_KINDS = [
@@ -29913,7 +29919,7 @@ index 81e5477c9..7b4d6503a 100644
        return { id: "device", kind };
    }
 diff --git a/apps/web/src/routes/_chat.workflows.tsx b/apps/web/src/routes/_chat.workflows.tsx
-index 003805b93..569fc9f41 100644
+index 003805b9..569fc9f4 100644
 --- a/apps/web/src/routes/_chat.workflows.tsx
 +++ b/apps/web/src/routes/_chat.workflows.tsx
 @@ -27,7 +27,7 @@ export const Route = createFileRoute("/_chat/workflows")({
@@ -29927,7 +29933,7 @@ index 003805b93..569fc9f41 100644
        ? { definitions: "all" as const }
 diff --git a/apps/web/src/state/entities.subagentFamily.test.ts b/apps/web/src/state/entities.subagentFamily.test.ts
 new file mode 100644
-index 000000000..a8e44303a
+index 00000000..a8e44303
 --- /dev/null
 +++ b/apps/web/src/state/entities.subagentFamily.test.ts
 @@ -0,0 +1,80 @@
@@ -30012,7 +30018,7 @@ index 000000000..a8e44303a
 +  release();
 +});
 diff --git a/apps/web/src/state/entities.ts b/apps/web/src/state/entities.ts
-index 0aeb18da4..ed828c0ae 100644
+index 6e81c17b..f4947cca 100644
 --- a/apps/web/src/state/entities.ts
 +++ b/apps/web/src/state/entities.ts
 @@ -2,7 +2,7 @@ import type * as DateTime from "effect/DateTime";
@@ -30140,7 +30146,7 @@ index 0aeb18da4..ed828c0ae 100644
  const EMPTY_NODE_ID_SET_ATOM = Atom.make(EMPTY_NODE_ID_SET);
  
 diff --git a/apps/web/vite.config.ts b/apps/web/vite.config.ts
-index 94835a360..66706a616 100644
+index 94835a36..66706a61 100644
 --- a/apps/web/vite.config.ts
 +++ b/apps/web/vite.config.ts
 @@ -395,7 +395,7 @@ function bootstrapTitlePlugin(): Plugin {
@@ -30153,7 +30159,7 @@ index 94835a360..66706a616 100644
      },
    };
 diff --git a/packages/client-runtime/src/state/threadFamilies.ts b/packages/client-runtime/src/state/threadFamilies.ts
-index 7f71b387a..9cf826365 100644
+index 7f71b387..9cf82636 100644
 --- a/packages/client-runtime/src/state/threadFamilies.ts
 +++ b/packages/client-runtime/src/state/threadFamilies.ts
 @@ -52,7 +52,7 @@ export function threadFamilyRead(

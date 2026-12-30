@@ -4,7 +4,7 @@
 
 ## 补丁结构
 
-- [patches/01-upstream-agent-map.patch](patches/01-upstream-agent-map.patch)：上游 `@tzachbon/agent-map`（`v0.1.18`）原版补丁（原样保留，便于后续直接替换升级）。
+- [patches/01-upstream-agent-map.patch](patches/01-upstream-agent-map.patch)：上游 `@tzachbon/agent-map` 补丁（已变基适配 `v0.1.19-nightly.20261230.7005`，便于后续直接替换升级）。
 - [patches/02-enhancements.patch](patches/02-enhancements.patch)：全部个人增强的干净 TS/TSX/CSS diff：
   1. **去掉顶部 `unofficial` 标识**（`SidebarChrome.tsx`、`standalone-page.tsx`）。
   2. **支线对话「搞定」自动关闭右侧面板标签**（`useThreadActions.ts`）：在左侧或右侧对支线对话点搞定后，自动关掉右侧对应的面板标签；若是最后一个标签则自动收起面板。
@@ -29,10 +29,10 @@
 
 ```bash
 # 构建并生成 dist/agent-map-plus.tar.gz（同时输出 SHA-256）
-./scripts/build.sh --tag v0.1.18
+./scripts/build.sh --tag v0.1.19-nightly.20261230.7005
 
 # 构建并直接安装到 ~/.t3-extensions/active
-./scripts/build.sh --tag v0.1.18 --install
+./scripts/build.sh --tag v0.1.19-nightly.20261230.7005 --install
 ```
 
 首次使用时在 T3 Code 中执行：
