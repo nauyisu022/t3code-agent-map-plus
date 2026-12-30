@@ -1895,10 +1895,10 @@ index 4868c8c9..9e96fcd1 100644
                  <span className="flex shrink-0 items-center gap-1 text-2xs tabular-nums text-muted-foreground">
                    <span
 diff --git a/apps/web/src/components/sidebar/SidebarChrome.tsx b/apps/web/src/components/sidebar/SidebarChrome.tsx
-index ad171932..c1b44e56 100644
+index ad171932..d0a2164e 100644
 --- a/apps/web/src/components/sidebar/SidebarChrome.tsx
 +++ b/apps/web/src/components/sidebar/SidebarChrome.tsx
-@@ -1,28 +1,80 @@
+@@ -1,28 +1,83 @@
  import {
 +  AppWindowIcon,
    ArrowLeftIcon,
@@ -1926,10 +1926,12 @@ index ad171932..c1b44e56 100644
  import { useAtomValue } from "@effect/atom-react";
 +import { secondTick, toServerClock } from "@t3tools/client-runtime/clock";
 +import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
++import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 +import {
 +  formatWorkingDurationLabel,
 +  workingDurationShownMs,
 +} from "@t3tools/client-runtime/state/models";
++import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
 +import {
 +  hasUnseenCompletion,
 +  resolveThreadListRowStatus,
@@ -1937,6 +1939,7 @@ index ad171932..c1b44e56 100644
 +import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
  import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
  import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
++import { useNowMinute } from "../../hooks/useNowMinute";
 +import { useThreadRouteTarget } from "../../hooks/useThreadRouteTarget";
  import { isHomeDraftOpen } from "../../homeDraft";
  import { shortcutLabelForCommand } from "../../keybindings";
@@ -1982,7 +1985,7 @@ index ad171932..c1b44e56 100644
  import { cn } from "../../lib/utils";
  import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
  import { T3Wordmark } from "../T3Wordmark";
-@@ -34,6 +86,20 @@ import {
+@@ -34,6 +89,20 @@ import {
  } from "../SidebarStageBackdrop";
  import { Badge } from "../ui/badge";
  import { Button } from "../ui/button";
@@ -2003,7 +2006,7 @@ index ad171932..c1b44e56 100644
  import {
    SidebarFooter,
    SidebarMenu,
-@@ -56,8 +122,10 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+@@ -56,8 +125,10 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
  
  export const SidebarChromeHeader = memo(function SidebarChromeHeader({
    isElectron,
@@ -2014,7 +2017,7 @@ index ad171932..c1b44e56 100644
  }) {
    const stageLabel = useEnvironmentStageLabel();
    const environmentIdentificationMode = useEnvironmentIdentificationMode();
-@@ -87,16 +155,28 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
+@@ -87,16 +158,28 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
          />
        </div>
        <div className="relative z-10 flex h-8 min-w-0 flex-1 flex-wrap content-start items-center gap-x-2 overflow-hidden py-0.5">
@@ -2047,7 +2050,7 @@ index ad171932..c1b44e56 100644
            <div className="ml-1 flex h-7 items-center">
              <Badge data-environment-identification="pill" size="sm" variant="secondary">
                {pillLabel}
-@@ -108,6 +188,555 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
+@@ -108,6 +191,571 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
    );
  });
  
@@ -2093,6 +2096,9 @@ index ad171932..c1b44e56 100644
 +  const route = useThreadRouteTarget();
 +  const shells = useThreadShells();
 +  const projects = useProjects();
++  const messages = useMessages();
++  const nowMinute = useNowMinute();
++  const nowMs = Date.parse(`${nowMinute}:00.000Z`);
 +  const localLastVisitedAtById = useUiStateStore((state) => state.threadLastVisitedAtById);
 +  const [collapsed, setCollapsed] = useState(false);
 +
@@ -2138,6 +2144,12 @@ index ad171932..c1b44e56 100644
 +      unreadDone.push(shell);
 +    }
 +  }
++
++  const activityMs = (shell: (typeof shells)[number]) =>
++    Date.parse(resolveThreadActivityTimestamp(shell) ?? shell.updatedAt ?? shell.createdAt) || 0;
++  needsYou.sort((a, b) => activityMs(b) - activityMs(a));
++  unreadDone.sort((a, b) => activityMs(b) - activityMs(a));
++  running.sort((a, b) => activityMs(b) - activityMs(a));
 +
 +  const totalActive = needsYou.length + running.length + unreadDone.length;
 +  if (totalActive === 0) return null;
@@ -2237,6 +2249,48 @@ index ad171932..c1b44e56 100644
 +              </button>
 +            );
 +          })}
++          {unreadDone.map((shell) => {
++            const key = `${shell.environmentId}:${shell.id}`;
++            const projectName = projectLabelByKey.get(`${shell.environmentId}:${shell.projectId}`);
++            const isActive = currentId === shell.id;
++            const completedAt = resolveThreadActivityTimestamp(shell) ?? shell.updatedAt;
++            const timeText = completedAt
++              ? formatCompactRelativeTime(completedAt, messages, nowMs)
++              : doneLabel;
++            return (
++              <button
++                key={key}
++                type="button"
++                onClick={() => openShell(shell)}
++                className={cn(
++                  "am-focus-tray-item flex h-7 w-full min-w-0 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
++                  isActive && "am-focus-tray-item-active",
++                )}
++              >
++                <CircleCheckIcon
++                  aria-hidden
++                  className="size-3 shrink-0 text-success-foreground"
++                />
++                {projectName ? (
++                  <span
++                    title={projectName}
++                    className="am-focus-tray-proj max-w-22 shrink-0 truncate rounded px-1.5 py-0.5 text-[0.65625rem] leading-none font-medium text-sidebar-muted-foreground"
++                  >
++                    {projectName}
++                  </span>
++                ) : null}
++                <span className="min-w-0 flex-1 truncate text-xs font-medium text-sidebar-foreground">
++                  {shell.title}
++                </span>
++                <span
++                  title={doneLabel}
++                  className="shrink-0 text-[0.6875rem] font-medium tabular-nums text-success-foreground"
++                >
++                  {timeText}
++                </span>
++              </button>
++            );
++          })}
 +          {running.map((shell) => {
 +            const key = `${shell.environmentId}:${shell.id}`;
 +            const projectName = projectLabelByKey.get(`${shell.environmentId}:${shell.projectId}`);
@@ -2265,41 +2319,6 @@ index ad171932..c1b44e56 100644
 +                  {shell.title}
 +                </span>
 +                <FocusTrayElapsed environmentId={shell.environmentId} startedAt={startedAt} />
-+              </button>
-+            );
-+          })}
-+          {unreadDone.map((shell) => {
-+            const key = `${shell.environmentId}:${shell.id}`;
-+            const projectName = projectLabelByKey.get(`${shell.environmentId}:${shell.projectId}`);
-+            const isActive = currentId === shell.id;
-+            return (
-+              <button
-+                key={key}
-+                type="button"
-+                onClick={() => openShell(shell)}
-+                className={cn(
-+                  "am-focus-tray-item flex h-7 w-full min-w-0 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-+                  isActive && "am-focus-tray-item-active",
-+                )}
-+              >
-+                <CircleCheckIcon
-+                  aria-hidden
-+                  className="size-3 shrink-0 text-success-foreground"
-+                />
-+                {projectName ? (
-+                  <span
-+                    title={projectName}
-+                    className="am-focus-tray-proj max-w-22 shrink-0 truncate rounded px-1.5 py-0.5 text-[0.65625rem] leading-none font-medium text-sidebar-muted-foreground"
-+                  >
-+                    {projectName}
-+                  </span>
-+                ) : null}
-+                <span className="min-w-0 flex-1 truncate text-xs font-medium text-sidebar-foreground">
-+                  {shell.title}
-+                </span>
-+                <span className="shrink-0 text-[0.6875rem] font-medium text-success-foreground">
-+                  {doneLabel}
-+                </span>
 +              </button>
 +            );
 +          })}
@@ -2603,7 +2622,7 @@ index ad171932..c1b44e56 100644
  export function SidebarBrandWidthProbe({
    isElectron,
    onWidthChange,
-@@ -179,6 +808,153 @@ function HistoryNavigationButton({
+@@ -179,6 +827,153 @@ function HistoryNavigationButton({
    );
  }
  
@@ -2757,7 +2776,7 @@ index ad171932..c1b44e56 100644
  function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
    const gt = useGT();
    const router = useRouter();
-@@ -202,7 +978,7 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
+@@ -202,7 +997,7 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
    );
  }
  
@@ -2766,7 +2785,7 @@ index ad171932..c1b44e56 100644
    return (
      <span className="inline-flex min-w-0 items-baseline gap-1 text-sm font-medium tracking-tight">
        <T3Wordmark aria-hidden className="size-3.5 shrink-0 self-center" />
-@@ -210,14 +986,6 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
+@@ -210,14 +1005,6 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
          {/* oxlint-disable-next-line t3code/no-untranslated-copy -- build name */}
          {"Agent Map"}
        </span>
@@ -2781,7 +2800,7 @@ index ad171932..c1b44e56 100644
      </span>
    );
  }
-@@ -367,6 +1135,12 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
+@@ -367,6 +1154,12 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
        <SidebarThreadUndoNotice />
        <SidebarHostPressureWarning />
        <SidebarUpdatePill />
