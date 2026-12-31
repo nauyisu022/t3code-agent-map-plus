@@ -4209,6 +4209,80 @@ index 7102f8d4..97ba943a 100644
          >
            <T3Wordmark className="size-3.5 shrink-0 self-center text-foreground" aria-hidden />
            {/* oxlint-disable-next-line t3code/no-untranslated-copy -- build name */}
+diff --git a/apps/web/src/confirmDialog.test.ts b/apps/web/src/confirmDialog.test.ts
+index 79051208..6228daf6 100644
+--- a/apps/web/src/confirmDialog.test.ts
++++ b/apps/web/src/confirmDialog.test.ts
+@@ -7,6 +7,7 @@ import {
+   requestConfirmDialog,
+   resetConfirmDialogForTests,
+ } from "./confirmDialog";
++import { type ProjectPopout, useThreadPopoutStore } from "./threadPopoutStore";
+ 
+ const main = confirmDialogsFor(globalThis.window);
+ 
+@@ -69,6 +70,32 @@ describe("confirm dialog coordinator", () => {
+     await expect(keep).resolves.toBe(true);
+     closeMain();
+   });
++
++  it("routes confirmation dialogs to the active project pop-out window", async () => {
++    const popoutView = { closed: false } as Window;
++    const popoutQueue = confirmDialogsFor(popoutView);
++    const closeMain = main.subscribe(() => {});
++    const closePopout = popoutQueue.subscribe(() => {});
++    useThreadPopoutStore.setState({
++      projectPopouts: [{ key: "workspace:confirm", window: popoutView } as ProjectPopout],
++      workingKey: "workspace:confirm",
++    });
++
++    try {
++      const confirmation = requireConfirmation(requestConfirmDialog("Delete thread?"));
++      expect(main.read()).toEqual({ status: "idle" });
++      expect(popoutQueue.read()).toMatchObject({
++        status: "confirming",
++        message: "Delete thread?",
++      });
++      popoutQueue.respond(popoutQueue.read(), true);
++      await expect(confirmation).resolves.toBe(true);
++    } finally {
++      useThreadPopoutStore.setState({ projectPopouts: [], workingKey: null });
++      closePopout();
++      closeMain();
++    }
++  });
+ });
+ 
+ describe("resolveConfirmDialogCopy", () => {
+diff --git a/apps/web/src/confirmDialog.ts b/apps/web/src/confirmDialog.ts
+index fe18a86d..07080fc3 100644
+--- a/apps/web/src/confirmDialog.ts
++++ b/apps/web/src/confirmDialog.ts
+@@ -1,7 +1,7 @@
+ import type { ConfirmDialogOptions, ConfirmDialogVariant } from "@t3tools/contracts/ipc";
+ import type { ReactNode } from "react";
+ 
+-import { useThreadPopoutStore } from "./threadPopoutStore";
++import { lastInputThreadPopout, useThreadPopoutStore } from "./threadPopoutStore";
+ 
+ type ConfirmDialogRequestOptions = ConfirmDialogOptions & {
+   /** Scrolls between the question and the buttons. */
+@@ -93,8 +93,13 @@ export function confirmDialogsFor(view: Window) {
+ }
+ 
+ function workingWindow() {
+-  const { popouts, workingKey } = useThreadPopoutStore.getState();
+-  return popouts.find((popout) => popout.key === workingKey)?.window ?? globalThis.window;
++  const { popouts, projectPopouts, workingKey } = useThreadPopoutStore.getState();
++  return (
++    popouts.find((popout) => popout.key === workingKey)?.window ??
++    projectPopouts.find((popout) => popout.key === workingKey)?.window ??
++    lastInputThreadPopout()?.window ??
++    globalThis.window
++  );
+ }
+ 
+ /** Undefined means no themed host is available. */
 diff --git a/apps/web/src/hooks/useProactivePanels.ts b/apps/web/src/hooks/useProactivePanels.ts
 index bd623277..24dd07cb 100644
 --- a/apps/web/src/hooks/useProactivePanels.ts
@@ -4704,10 +4778,10 @@ index 08ea7b0c..65395536 100644
   * which comes to the front. Null in the main window, which has nowhere to return to.
 diff --git a/apps/web/src/threadPopoutStore.test.ts b/apps/web/src/threadPopoutStore.test.ts
 new file mode 100644
-index 00000000..6dc586c3
+index 00000000..e4ce621e
 --- /dev/null
 +++ b/apps/web/src/threadPopoutStore.test.ts
-@@ -0,0 +1,300 @@
+@@ -0,0 +1,323 @@
 +import { type EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 +import type { ScopedProjectRef, ScopedThreadRef } from "@t3tools/contracts/environment";
 +import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -4803,7 +4877,9 @@ index 00000000..6dc586c3
 +    projects: overrides.projects,
 +    initialThreadRef: overrides.initialThreadRef ?? null,
 +    threadRef: overrides.threadRef ?? overrides.initialThreadRef ?? null,
-+    window: { close: closeWindow, closed: false, document: { hasFocus: () => false } } as unknown as Window,
++    window:
++      overrides.window ??
++      ({ close: closeWindow, closed: false, document: { hasFocus: () => false } } as unknown as Window),
 +    chat: {} as HTMLElement,
 +    popups: {} as HTMLElement,
 +    ChatView: (() => null) as unknown as ProjectPopout["ChatView"],
@@ -5007,9 +5083,30 @@ index 00000000..6dc586c3
 +    expect(preserved).toHaveLength(1);
 +    expect(preserved[0].customTitle).toBe("Keep Me");
 +  });
++
++  it("resolves lastInputThreadPopout for project pop-out windows", async () => {
++    vi.resetModules();
++    const closeWindow = vi.fn();
++    Object.defineProperty(globalThis.window, "close", {
++      configurable: true,
++      value: closeWindow,
++    });
++    const fresh = await import("./threadPopoutStore");
++    const { popout } = makeFakeProjectPopout({
++      key: "workspace:context-menu",
++      projects: [alpha],
++      window: globalThis.window,
++    });
++    fresh.useThreadPopoutStore.setState({ projectPopouts: [popout] });
++
++    expect(fresh.lastInputThreadPopout()).toBe(popout);
++
++    fresh.closeProjectPopoutByKey("workspace:context-menu");
++    expect(fresh.lastInputThreadPopout()).toBeUndefined();
++  });
 +});
 diff --git a/apps/web/src/threadPopoutStore.ts b/apps/web/src/threadPopoutStore.ts
-index bdd1282e..c9311aab 100644
+index bdd1282e..0882c093 100644
 --- a/apps/web/src/threadPopoutStore.ts
 +++ b/apps/web/src/threadPopoutStore.ts
 @@ -1,6 +1,6 @@
@@ -5857,7 +5954,22 @@ index bdd1282e..c9311aab 100644
  
  /** Runs `listener` when the user presses or types in another window than the last time. */
  export function onInputWindowChange(listener: () => void): () => void {
-@@ -176,9 +934,23 @@ function windowControlsOverlayOf(view: Window | null): WindowControlsOverlay | u
+@@ -140,8 +898,12 @@ export function onInputWindowChange(listener: () => void): () => void {
+  * right-click in an inactive window leaves the keyboard in the active one, so focus can name a
+  * window the user did not click.
+  */
+-export function lastInputThreadPopout(): ThreadPopout | undefined {
+-  return useThreadPopoutStore.getState().popouts.find((popout) => popout.window === inputWindow);
++export function lastInputThreadPopout(): AnyPopout | undefined {
++  const state = useThreadPopoutStore.getState();
++  return (
++    state.popouts.find((popout) => popout.window === inputWindow) ??
++    state.projectPopouts.find((popout) => popout.window === inputWindow)
++  );
+ }
+ 
+ /**
+@@ -176,9 +938,23 @@ function windowControlsOverlayOf(view: Window | null): WindowControlsOverlay | u
   * Copies this page's styles and root attributes into `child`, and keeps them current. The `wco`
   * class is the child's own: each window reports whether its native buttons cover its page.
   */
@@ -5882,7 +5994,7 @@ index bdd1282e..c9311aab 100644
    const syncHead = () => {
      const sources = document.head.querySelectorAll('style, link[rel="stylesheet"]');
      const live = new Set<Node>(sources);
-@@ -199,17 +971,19 @@ function mirrorDocumentStyles(child: Document): () => void {
+@@ -199,17 +975,19 @@ function mirrorDocumentStyles(child: Document): () => void {
    const syncRoot = () => {
      const source = document.documentElement;
      for (const name of child.documentElement.getAttributeNames()) {
@@ -5903,7 +6015,7 @@ index bdd1282e..c9311aab 100644
    const themeCopy = view ? new view.CSSStyleSheet() : null;
    const syncThemeCss = () => themeCopy?.replaceSync(readAppliedThemeCss());
    if (themeCopy) child.adoptedStyleSheets = [themeCopy];
-@@ -220,10 +994,19 @@ function mirrorDocumentStyles(child: Document): () => void {
+@@ -220,10 +998,19 @@ function mirrorDocumentStyles(child: Document): () => void {
    const rootObserver = new MutationObserver(syncRoot);
    rootObserver.observe(document.documentElement, { attributes: true });
    overlay?.addEventListener("geometrychange", syncRoot);
@@ -5923,7 +6035,7 @@ index bdd1282e..c9311aab 100644
      stopThemeCss();
    };
  }
-@@ -322,10 +1105,14 @@ export async function openThreadPopout(
+@@ -322,10 +1109,14 @@ export async function openThreadPopout(
      if (cancelled) return true;
      const child = window.open("about:blank", name, "popup");
      if (child === null) return false;
@@ -5939,7 +6051,7 @@ index bdd1282e..c9311aab 100644
      const stopTrackingWindowButtons = trackWindowButtons(child.document, name);
      const stopMirroringStyles = () => {
        stopMirroringDocument();
-@@ -360,7 +1147,7 @@ export async function openThreadPopout(
+@@ -360,7 +1151,7 @@ export async function openThreadPopout(
      // The user closing the window returns the thread to the main window.
      child.addEventListener("pagehide", () => closeThreadPopout(threadRef));
      watchMainWindowFocus();
@@ -5948,7 +6060,7 @@ index bdd1282e..c9311aab 100644
      // A new window opens in front, but the user can leave it while the chat loads.
      useThreadPopoutStore.setState((state) => ({
        popouts: [...state.popouts, popout],
-@@ -377,10 +1164,140 @@ export async function openThreadPopout(
+@@ -377,22 +1168,160 @@ export async function openThreadPopout(
    }
  }
  
@@ -6076,6 +6188,9 @@ index bdd1282e..c9311aab 100644
 +export function closeProjectPopoutByKey(key: string): void {
 +  const popout = findProjectPopoutByKey(key);
 +  if (!popout) return;
++  if (inputWindow === popout.window) {
++    inputWindow = typeof window === "undefined" ? null : window;
++  }
 +  useThreadPopoutStore.setState((state) => {
 +    const { [popout.key]: _zoom, ...zoomByKey } = state.zoomByKey;
 +    return {
@@ -6090,8 +6205,12 @@ index bdd1282e..c9311aab 100644
  }
  
  /** Closes the thread's window, which returns the thread to the main window. */
-@@ -389,10 +1306,12 @@ export function closeThreadPopout(threadRef: ScopedThreadRef): void {
+ export function closeThreadPopout(threadRef: ScopedThreadRef): void {
+   const popout = findThreadPopout(threadRef);
    if (!popout) return;
++  if (inputWindow === popout.window) {
++    inputWindow = typeof window === "undefined" ? null : window;
++  }
    useThreadPopoutStore.setState((state) => {
      const { [popout.key]: _citation, ...citations } = state.citations;
 +    const { [popout.key]: _zoom, ...zoomByKey } = state.zoomByKey;
