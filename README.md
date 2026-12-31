@@ -1,5 +1,7 @@
 # Agent Map Plus — Custom Frontend for T3 Code
 
+> **已停用维护（Deprecated）**：本补丁仓库已停止更新，后续所有开发、上游同步与构建部署统一迁移至原生 TypeScript Fork 仓库 [nauyisu022/t3code](https://github.com/nauyisu022/t3code) 的 `agent-map-plus` 分支。
+
 基于 [tzachbon/t3code-custom-frontends](https://github.com/tzachbon/t3code-custom-frontends)（Agent Map）与 [pingdotgg/t3code](https://github.com/pingdotgg/t3code) 的个人增强版 T3 Code 自定义前端，采用**分层 TS/TSX 源码补丁**维护，支持本地编译和 GitHub Actions 自动发版。
 
 ## 补丁结构
